@@ -1,4 +1,5 @@
-import { AfterViewInit, Component, ElementRef, OnDestroy, computed, effect, input, output, viewChild } from '@angular/core';
+import { AfterViewInit, Component, ElementRef, OnDestroy, computed, effect, input, output, signal, viewChild, NO_ERRORS_SCHEMA } from '@angular/core';
+import { Chess } from 'chess.js';
 import { Chessground } from 'chessground';
 import type { Api } from 'chessground/api';
 import type { Config } from 'chessground/config';
@@ -12,11 +13,23 @@ const SYMBOLS: Record<MoveClass, string> = {
 @Component({
   selector: 'app-board',
   standalone: true,
+  // <piece> : élément de chessground, réutilisé pour dessiner les pièces du choix de promotion.
+  schemas: [NO_ERRORS_SCHEMA],
   template: `
     <div #host class="board"></div>
     @if (badgePos(); as b) {
       <div class="slot" [style.left.%]="b.left" [style.top.%]="b.top">
         <span class="badge" [class]="b.cls" role="img" [attr.aria-label]="b.label">{{ b.symbol }}</span>
+      </div>
+    }
+    @if (promo(); as p) {
+      <div class="promo-veil" (click)="cancelPromo()"></div>
+      <div class="promo cg-wrap" [style.left.%]="p.left" [class.down]="p.down" role="dialog" aria-label="Choisir la pièce de promotion">
+        @for (r of promoRoles; track r.role) {
+          <button class="promo-pc" [attr.aria-label]="r.label" (click)="pickPromo(r.role)">
+            <piece [class]="p.color + ' ' + r.name"></piece>
+          </button>
+        }
       </div>
     }
   `,
@@ -32,6 +45,13 @@ const SYMBOLS: Record<MoveClass, string> = {
     }
     @keyframes pop { from { transform: scale(.5); opacity: 0; } to { transform: scale(1); opacity: 1; } }
     @media (prefers-reduced-motion: reduce) { .badge { animation: none; } }
+    .promo-veil { position: absolute; inset: 0; background: rgba(10, 14, 20, .55); z-index: 20; }
+    .promo { position: absolute; top: 0; width: 12.5%; z-index: 21; display: grid; gap: 2px; }
+    .promo.down { top: auto; bottom: 0; flex-direction: column-reverse; display: flex; }
+    .promo-pc { aspect-ratio: 1; padding: 0; border-radius: 50%; background: #e9edf2; border: 2px solid var(--accent, #e9c46a);
+                position: relative; min-height: 0; }
+    .promo-pc:hover { background: #fff; }
+    .promo-pc piece { position: absolute; inset: 6%; width: 88%; height: 88%; background-size: cover; }
     .brilliant { --c: var(--brilliant, #2ec4b6); } .great { --c: var(--great, #5b9bd5); }
     .best { --c: var(--best, #7fb069); } .excellent { --c: var(--excellent, #a9c97e); color: #1c2a10; }
     .good { --c: var(--good, #8fa3b8); } .inaccuracy { --c: var(--inaccuracy, #f2c14e); color: #2b2100; }
@@ -50,7 +70,14 @@ export class BoardComponent implements AfterViewInit, OnDestroy {
   /** Pastille d'évaluation affichée sur la case d'arrivée du dernier coup. */
   badge = input<{ square: string; cls: MoveClass } | null>(null);
   /** Émis quand l'utilisateur joue un coup sur l'échiquier. */
-  moved = output<{ from: string; to: string }>();
+  moved = output<{ from: string; to: string; promotion?: string }>();
+
+  /** Promotion en attente : le joueur choisit la pièce. */
+  promo = signal<{ from: string; to: string; color: 'white' | 'black'; left: number; down: boolean } | null>(null);
+  readonly promoRoles = [
+    { role: 'q', name: 'queen', label: 'Dame' }, { role: 'n', name: 'knight', label: 'Cavalier' },
+    { role: 'r', name: 'rook', label: 'Tour' }, { role: 'b', name: 'bishop', label: 'Fou' },
+  ];
 
   private host = viewChild.required<ElementRef<HTMLElement>>('host');
   private cg?: Api;
@@ -107,8 +134,37 @@ export class BoardComponent implements AfterViewInit, OnDestroy {
       coordinates: true,
       animation: { enabled: true, duration: 200 },
       draggable: { enabled: true, showGhost: true },
-      movable: { ...config.movable, events: { after: (from, to) => this.moved.emit({ from, to }) } },
+      movable: { ...config.movable, events: { after: (from, to) => this.afterMove(from, to) } },
     });
+  }
+
+  private afterMove(from: string, to: string): void {
+    let piece;
+    try {
+      piece = new Chess(this.fen()).get(from as never);
+    } catch {
+      piece = undefined;
+    }
+    if (piece?.type === 'p' && (to[1] === '8' || to[1] === '1')) {
+      const file = 'abcdefgh'.indexOf(to[0]);
+      const white = this.orientation() === 'white';
+      const color = piece.color === 'w' ? 'white' : 'black';
+      // La colonne de choix part de la case de promotion, vers le centre du plateau.
+      this.promo.set({ from, to, color, left: (white ? file : 7 - file) * 12.5, down: (to[1] === '8') !== white });
+      return;
+    }
+    this.moved.emit({ from, to });
+  }
+
+  pickPromo(role: string): void {
+    const p = this.promo();
+    this.promo.set(null);
+    if (p) this.moved.emit({ from: p.from, to: p.to, promotion: role });
+  }
+
+  cancelPromo(): void {
+    this.promo.set(null);
+    this.cg?.set(this.config()); // remet la position d'avant le coup
   }
 
   ngOnDestroy(): void {

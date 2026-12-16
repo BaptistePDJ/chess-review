@@ -1,49 +1,153 @@
-import { Component, computed, input, output } from '@angular/core';
-import { ChessComGame } from '../../core/models';
+import { Component, computed, inject, input, output, signal } from '@angular/core';
+import { ChessComGame, outcomeFor } from '../../core/models';
+import { ReviewService } from '../../core/review.service';
 
-const DRAWS = ['agreed', 'repetition', 'stalemate', 'insufficient', '50move', 'timevsinsufficient'];
+type Outcome = 'win' | 'draw' | 'loss';
+const CLASS_LABELS: Record<string, string> = { bullet: 'Bullet', blitz: 'Blitz', rapid: 'Rapide', daily: 'Par jour', classical: 'Classique' };
+
+/** Nom d'ouverture lisible tiré de l'en-tête ECOUrl de chess.com (« Sicilian-Defense-Najdorf » → « Sicilian Defense Najdorf »). */
+function openingOf(pgn: string): string {
+  const url = /\[ECOUrl "[^"]*\/openings\/([^"]+)"\]/.exec(pgn)?.[1];
+  if (!url) return '';
+  const name = decodeURIComponent(url).replace(/-\d.*$/, '').replace(/-/g, ' ');
+  return name.length > 48 ? name.slice(0, 46) + '…' : name;
+}
 
 @Component({
   selector: 'app-game-list',
   standalone: true,
   template: `
+    <div class="filters" role="toolbar" aria-label="Filtrer les parties">
+      <div class="chips">
+        <button [class.on]="cadence() === ''" (click)="cadence.set('')">Toutes <small>{{ games().length }}</small></button>
+        @for (c of cadences(); track c.key) {
+          <button [class.on]="cadence() === c.key" (click)="cadence.set(c.key)">{{ c.label }} <small>{{ c.n }}</small></button>
+        }
+      </div>
+      <div class="chips">
+        @for (o of outcomes; track o.key) {
+          <button [class.on]="outcome() === o.key" [class]="o.key" (click)="outcome.set(outcome() === o.key ? '' : o.key)">{{ o.label }}</button>
+        }
+      </div>
+    </div>
+
+    @if (stats(); as st) {
+      <p class="stats">
+        <span class="win">{{ st.win }} V</span> · <span class="draw">{{ st.draw }} N</span> · <span class="loss">{{ st.loss }} D</span>
+        <span class="muted">({{ st.pct }} % de points)</span>
+      </p>
+    }
+
     @for (g of rows(); track g.game.url) {
       <button class="row" (click)="pick.emit(g.game)">
         <span class="result" [class]="g.outcome" [attr.title]="g.label">{{ g.symbol }}</span>
         <span class="who">
-          <strong>{{ g.opponent }}</strong>
-          <small>{{ g.opponentRating }} · vous {{ g.myRating }}</small>
+          <strong>{{ g.opponent }} <small class="elo">{{ g.opponentRating }}</small></strong>
+          @if (g.opening) { <small class="opening">{{ g.opening }}</small> }
         </span>
-        <span class="meta">{{ g.game.time_class }} · {{ g.date }}</span>
+        <span class="meta">
+          <span>{{ g.cadence }} · {{ g.date }}</span>
+          @if (g.analyzed) { <span class="tag">Analysée</span> }
+          @else if (g.accuracy) { <span class="tag dim" title="Précision calculée par chess.com">{{ g.accuracy }} %</span> }
+        </span>
+      </button>
+    } @empty {
+      <p class="muted">Aucune partie pour ces filtres.</p>
+    }
+
+    @if (canLoadMore()) {
+      <button class="more" (click)="more.emit()" [disabled]="loadingMore()">
+        {{ loadingMore() ? 'Chargement…' : 'Charger le mois précédent' }}
       </button>
     }
   `,
   styles: [`
     :host { display: grid; gap: .4rem; }
-    .row { display: grid; grid-template-columns: 2rem 1fr auto; gap: .8rem; align-items: center; text-align: left;
-           padding: .7rem .9rem; background: var(--panel); }
-    .result { font-weight: 700; font-size: 1.1rem; text-align: center; }
+    .filters { display: grid; gap: .4rem; margin-bottom: .2rem; }
+    .chips { display: flex; gap: .35rem; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+    .chips button { flex: none; padding: .3rem .75rem; border-radius: 999px; font-size: .85rem; min-height: 2.1rem; }
+    .chips button small { color: var(--muted); margin-left: .2rem; }
+    .chips button.on { background: var(--accent); border-color: var(--accent); color: #1c2530; font-weight: 600; }
+    .chips button.on small { color: #3d3415; }
+    .stats { margin: 0 0 .2rem; font-size: .9rem; font-variant-numeric: tabular-nums; }
+    .row { display: grid; grid-template-columns: 2rem minmax(0, 1fr) auto; gap: .8rem; align-items: center; text-align: left;
+           padding: .7rem .9rem; background: var(--panel); border-color: transparent; }
+    .row:active { transform: scale(.99); }
+    .result { font-weight: 700; font-size: 1.1rem; text-align: center; border-radius: 6px; padding: .2rem 0; }
+    .result.win { background: rgba(127, 176, 105, .15); } .result.loss { background: rgba(209, 69, 59, .15); } .result.draw { background: rgba(152, 166, 184, .12); }
     .win { color: var(--best); } .loss { color: var(--blunder); } .draw { color: var(--muted); }
-    .who { display: grid; } small, .meta { color: var(--muted); font-size: .82rem; }
+    .who { display: grid; min-width: 0; }
+    .who strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .opening { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    small, .meta, .muted { color: var(--muted); font-size: .82rem; }
+    .elo { font-weight: 400; }
+    .meta { display: grid; justify-items: end; gap: .2rem; }
+    .tag { font-size: .72rem; padding: .05rem .4rem; border-radius: 4px; background: rgba(233, 196, 106, .18); color: var(--accent); }
+    .tag.dim { background: var(--panel-2); color: var(--muted); }
+    .more { justify-self: center; margin-top: .4rem; }
+    .chips .win.on { background: var(--best); border-color: var(--best); }
+    .chips .loss.on { background: var(--blunder); border-color: var(--blunder); color: #fff; }
+    .chips .draw.on { background: var(--good); border-color: var(--good); }
   `],
 })
 export class GameListComponent {
   games = input.required<ChessComGame[]>();
   username = input.required<string>();
+  canLoadMore = input(false);
+  loadingMore = input(false);
+  /** Incrémenté par le parent pour rafraîchir les marques « Analysée ». */
+  version = input(0);
   pick = output<ChessComGame>();
+  more = output<void>();
 
-  rows = computed(() =>
-    this.games().map((game) => {
-      const me = game.white.username.toLowerCase() === this.username() ? game.white : game.black;
-      const opp = me === game.white ? game.black : game.white;
-      const outcome = me.result === 'win' ? 'win' : DRAWS.includes(me.result) ? 'draw' : 'loss';
+  private reviews = inject(ReviewService);
+
+  cadence = signal('');
+  outcome = signal<Outcome | ''>('');
+  readonly outcomes: { key: Outcome; label: string }[] = [
+    { key: 'win', label: 'Victoires' }, { key: 'loss', label: 'Défaites' }, { key: 'draw', label: 'Nulles' },
+  ];
+
+  cadences = computed(() => {
+    const n = new Map<string, number>();
+    for (const g of this.games()) n.set(g.time_class, (n.get(g.time_class) ?? 0) + 1);
+    return [...n.entries()].map(([key, count]) => ({ key, label: CLASS_LABELS[key] ?? key, n: count }));
+  });
+
+  private filtered = computed(() =>
+    this.games().filter(
+      (g) => (!this.cadence() || g.time_class === this.cadence()) && (!this.outcome() || outcomeFor(g, this.username()) === this.outcome()),
+    ),
+  );
+
+  stats = computed(() => {
+    const list = this.games().filter((g) => !this.cadence() || g.time_class === this.cadence());
+    if (!list.length) return null;
+    const s = { win: 0, draw: 0, loss: 0 };
+    for (const g of list) s[outcomeFor(g, this.username())]++;
+    return { ...s, pct: Math.round(((s.win + s.draw / 2) / list.length) * 100) };
+  });
+
+  rows = computed(() => {
+    this.version();
+    const analyzed = this.reviews.analyzedIds();
+    return this.filtered().map((game) => {
+      const white = game.white.username.toLowerCase() === this.username();
+      const me = white ? game.white : game.black;
+      const opp = white ? game.black : game.white;
+      const outcome = outcomeFor(game, this.username());
+      const acc = game.accuracies?.[white ? 'white' : 'black'];
       return {
         game, outcome,
         symbol: outcome === 'win' ? '✓' : outcome === 'draw' ? '½' : '✗',
         label: me.result,
-        opponent: opp.username, opponentRating: opp.rating, myRating: me.rating,
-        date: new Date(game.end_time * 1000).toLocaleDateString('fr-FR'),
+        opponent: opp.username, opponentRating: opp.rating,
+        cadence: CLASS_LABELS[game.time_class] ?? game.time_class,
+        opening: openingOf(game.pgn),
+        analyzed: analyzed.has(game.url),
+        accuracy: acc != null ? acc.toFixed(0) : '',
+        date: new Date(game.end_time * 1000).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }),
       };
-    }),
-  );
+    });
+  });
 }

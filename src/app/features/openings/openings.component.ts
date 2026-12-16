@@ -500,14 +500,14 @@ export class OpeningsComponent implements OnDestroy {
     this.setNode(child);
   }
 
-  onDrillMove({ from, to }: { from: string; to: string }): void {
+  onDrillMove({ from, to, promotion }: { from: string; to: string; promotion?: string }): void {
     const node = this.dNode();
     const f = this.family();
     if (!node || !f || this.dStatus() !== 'user') return;
     const fenBefore = this.dFen();
     let mv;
     try {
-      mv = new Chess(fenBefore).move({ from, to, promotion: 'q' });
+      mv = new Chess(fenBefore).move({ from, to, promotion: promotion ?? 'q' });
     } catch {
       return;
     }

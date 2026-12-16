@@ -349,12 +349,12 @@ export class TrainingComponent implements OnDestroy {
     this.resetBoard();
   }
 
-  async onMove({ from, to }: { from: string; to: string }): Promise<void> {
+  async onMove({ from, to, promotion }: { from: string; to: string; promotion?: string }): Promise<void> {
     const p = this.current();
     if (!p || this.status() !== 'asking') return;
     let mv;
     try {
-      mv = new Chess(p.fen).move({ from, to, promotion: 'q' });
+      mv = new Chess(p.fen).move({ from, to, promotion: promotion ?? 'q' });
     } catch {
       return;
     }

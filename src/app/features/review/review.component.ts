@@ -3,7 +3,8 @@ import { Chess } from 'chess.js';
 import {
   ChessComGame, ExploredMove, ExploreState, GameReview, MOVE_LABELS, MOVE_LABELS_PLURAL, MoveClass, PositionEval, ReviewedMove,
 } from '../../core/models';
-import { SettingsService } from '../../core/settings.service';
+import { EngineService } from '../../core/engine.service';
+import { explainAttempt, explainBest } from '../../core/explain';
 import { OpeningBookService } from '../../core/opening-book.service';
 import { Calibration, calibration, gameRating, recordCalibration } from '../../core/elo';
 import { ReviewService, winPct } from '../../core/review.service';
@@ -46,42 +47,6 @@ function formatEval(e: PositionEval | null | undefined): string {
           <span class="eval" [attr.title]="depthLabel()">{{ evalLabel() }}</span>
         </header>
 
-        <div class="controls">
-          <button (click)="nav(0)" [disabled]="!review()" aria-label="Début">⏮</button>
-          <button (click)="navBy(-1)" [disabled]="!review()" aria-label="Précédent">◀</button>
-          <button (click)="navBy(1)" [disabled]="!review()" aria-label="Suivant">▶</button>
-          <button (click)="nav(999)" [disabled]="!review()" aria-label="Fin">⏭</button>
-        </div>
-
-        @if (review()) {
-          <div class="tools">
-            <button class="toggle" [class.on]="showBest()" (click)="showBest.set(!showBest())" [attr.aria-pressed]="showBest()">
-              Meilleur coup
-            </button>
-            <button (click)="flipped.set(!flipped())">⇅ Retourner</button>
-            <button (click)="jumpMistake(-1)" [disabled]="!keyPlies().length" title="Votre erreur précédente">◀ Erreur</button>
-            <button (click)="jumpMistake(1)" [disabled]="!keyPlies().length" title="Votre erreur suivante">Erreur ▶</button>
-          </div>
-          @if (!explore()) {
-            <p class="hint">Joue un coup sur l'échiquier pour explorer une variante.</p>
-          }
-        }
-
-        @if (review(); as r) {
-          <app-eval-graph [points]="graph()" [current]="ply()" (select)="go($event)" />
-        }
-      </section>
-
-      <section class="right">
-        @if (progress(); as p) {
-          <div class="progress">
-            <p>Analyse en cours : position {{ p.done }} sur {{ p.total }}</p>
-            <progress [value]="p.done" [max]="p.total"></progress>
-            <button (click)="cancel()">Annuler</button>
-          </div>
-        }
-        @if (error()) { <p class="error">{{ error() }}</p> }
-
         @if (explore(); as ex) {
           <div class="explore">
             <div class="explore-head">
@@ -100,12 +65,90 @@ function formatEval(e: PositionEval | null | undefined): string {
           </div>
         }
 
+        <div class="controls">
+          <button (click)="nav(0)" [disabled]="!review()" aria-label="Début">⏮</button>
+          <button (click)="navBy(-1)" [disabled]="!review()" aria-label="Précédent">◀</button>
+          <button (click)="navBy(1)" [disabled]="!review()" aria-label="Suivant">▶</button>
+          <button (click)="nav(999)" [disabled]="!review()" aria-label="Fin">⏭</button>
+        </div>
+
+        @if (review()) {
+          <div class="tools">
+            <button class="toggle" [class.on]="showBest()" (click)="showBest.set(!showBest())" [attr.aria-pressed]="showBest()">
+              ➚ Meilleur
+            </button>
+            <button (click)="flipped.set(!flipped())">⇅ Retourner</button>
+            <button (click)="jumpMistake(-1)" [disabled]="!keyPlies().length" title="Votre erreur précédente">◀ Erreur</button>
+            <button (click)="jumpMistake(1)" [disabled]="!keyPlies().length" title="Votre erreur suivante">Erreur ▶</button>
+          </div>
+          @if (!explore()) {
+            <p class="hint">Joue un coup sur l'échiquier pour explorer une variante.</p>
+          }
+        }
+
+        @if (review()) {
+          <div class="coach" aria-live="polite">
+            @if (explore()) {
+              @if (exploredCurrent(); as m) {
+                <div class="coach-head">
+                  @if (m.cls; as cls) {
+                    <span class="badge" [class]="cls">{{ labels[cls] }}</span>
+                    <strong>{{ m.san }}</strong>
+                    @if (cls === 'inaccuracy' || cls === 'mistake' || cls === 'blunder') {
+                      <span>— le moteur préférait {{ m.bestSan }}</span>
+                    }
+                  } @else {
+                    <strong>{{ m.san }}</strong>
+                    <span class="muted">Analyse en cours…</span>
+                  }
+                </div>
+              } @else {
+                <span class="muted">Position d'origine de la variante</span>
+              }
+            } @else {
+              @if (current(); as m) {
+                <div class="coach-head">
+                  <span class="badge" [class]="m.cls">{{ labels[m.cls] }}</span>
+                  <strong>{{ moveNumber(ply()) }} {{ m.san }}</strong>
+                  <span class="coach-eval">{{ evalLabel() }}</span>
+                </div>
+                @for (l of coachLines(); track $index) { <p class="coach-line">{{ l }}</p> }
+                @if (bestLine(); as bl) {
+                  <div class="coach-pv">
+                    <span class="muted">{{ bl.label }}</span>
+                    <span class="pv">{{ bl.text }}</span>
+                    <button class="small" (click)="playLine(bl.basePly, bl.fen, bl.pv)">▶ Rejouer la suite</button>
+                  </div>
+                }
+              } @else {
+                <span class="muted">Position de départ. Avance avec ▶ ou touche un coup de la liste.</span>
+              }
+            }
+          </div>
+        }
+
+        @if (review(); as r) {
+          <app-eval-graph [points]="graph()" [current]="ply()" (select)="go($event)" />
+        }
+      </section>
+
+      <section class="right">
+        @if (progress(); as p) {
+          <div class="progress">
+            <p>Analyse en cours : position {{ p.done }} sur {{ p.total }}</p>
+            <progress [value]="p.done" [max]="p.total"></progress>
+            <button (click)="cancel()">Annuler</button>
+          </div>
+        }
+        @if (error()) { <p class="error">{{ error() }}</p> }
+
         @if (review(); as r) {
           <div class="summary">
             @for (side of sides(); track side.key) {
               <div class="card">
                 <span class="name">{{ side.name }}</span>
-                <span class="acc">{{ r.accuracy[side.key].toFixed(1) }}<small> % précision</small></span>
+                <span class="acc">{{ r.accuracy[side.key].toFixed(1) }}<small> %</small></span>
+                <span class="acc-l">précision</span>
                 <span class="elo">≈ {{ elo(side.key) }} <small>Elo estimé</small></span>
                 <span class="chips">
                   @for (c of chipClasses; track c) {
@@ -119,35 +162,6 @@ function formatEval(e: PositionEval | null | undefined): string {
           </div>
 
           <p class="hint">Elo estimé d'après la perte moyenne de centipions, comparée à celle attendue à ton niveau ({{ calibNote() }}). Indicatif : chess.com n'utilise pas la même méthode.</p>
-
-          <div class="comment">
-            @if (explore()) {
-              @if (exploredCurrent(); as m) {
-                @if (m.cls; as cls) {
-                  <span class="badge" [class]="cls">{{ labels[cls] }}</span>
-                  <strong>{{ m.san }}</strong>
-                  @if (cls === 'inaccuracy' || cls === 'mistake' || cls === 'blunder') {
-                    <span>— le moteur préférait {{ m.bestSan }}</span>
-                  }
-                } @else {
-                  <strong>{{ m.san }}</strong>
-                  <span class="muted">Analyse en cours…</span>
-                }
-              } @else {
-                <span class="muted">Position d'origine</span>
-              }
-            } @else {
-              @if (current(); as m) {
-                <span class="badge" [class]="m.cls">{{ labels[m.cls] }}</span>
-                <strong>{{ m.san }}</strong>
-                @if (m.cls === 'inaccuracy' || m.cls === 'mistake' || m.cls === 'blunder') {
-                  <span>— le moteur préférait {{ m.bestSan || m.bestUci }}</span>
-                }
-              } @else {
-                <span class="muted">Position de départ</span>
-              }
-            }
-          </div>
 
           <ol class="moves">
             @for (row of rows(); track row.n) {
@@ -180,7 +194,15 @@ function formatEval(e: PositionEval | null | undefined): string {
     small { color: var(--muted); font-weight: 400; }
     .eval { font-variant-numeric: tabular-nums; color: var(--accent); }
     .controls { display: grid; grid-template-columns: repeat(4, 1fr); gap: .4rem; }
-    .tools { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+    .tools { display: grid; grid-template-columns: repeat(4, 1fr); gap: .4rem; }
+    .tools button { padding: .45rem .3rem; font-size: .88rem; white-space: nowrap; }
+    .coach { background: var(--panel); border-radius: 8px; padding: .7rem .8rem; display: grid; gap: .35rem; min-height: 3.2rem; }
+    .coach-head { display: flex; gap: .55rem; align-items: center; flex-wrap: wrap; }
+    .coach-eval { margin-left: auto; color: var(--accent); font-variant-numeric: tabular-nums; font-size: .9rem; }
+    .coach-line { margin: 0; font-size: .9rem; line-height: 1.35; }
+    .coach-pv { display: flex; gap: .4rem .6rem; align-items: center; flex-wrap: wrap; font-size: .85rem; border-top: 1px solid var(--line); padding-top: .4rem; }
+    .pv { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .82rem; }
+    .small { padding: .25rem .6rem; font-size: .82rem; min-height: 0; }
     .hint { color: var(--muted); font-size: .85rem; margin: 0; }
     .elo { font-size: 1.05rem; font-variant-numeric: tabular-nums; }
     .toggle.on { background: var(--best); border-color: var(--best); color: #11161d; font-weight: 600; }
@@ -193,11 +215,11 @@ function formatEval(e: PositionEval | null | undefined): string {
     .summary { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; }
     .card { background: var(--panel); border-radius: 8px; padding: .8rem; display: grid; gap: .3rem; }
     .name { color: var(--muted); font-size: .85rem; }
-    .acc { font-family: var(--serif); font-size: 1.9rem; }
+    .acc { font-family: var(--serif); font-size: 1.9rem; line-height: 1.1; }
+    .acc-l { color: var(--muted); font-size: .8rem; margin-top: -.3rem; }
     .chips { display: grid; gap: .15rem; font-size: .8rem; }
     .chip::before, .dot, .badge { background: var(--c, var(--muted)); }
     .chip::before { content: ''; display: inline-block; width: .55rem; height: .55rem; border-radius: 50%; margin-right: .4rem; }
-    .comment { background: var(--panel); border-radius: 8px; padding: .8rem; display: flex; gap: .6rem; align-items: center; flex-wrap: wrap; min-height: 3rem; }
     .muted { color: var(--muted); }
     .badge { padding: .15rem .55rem; border-radius: 4px; color: #11161d; font-weight: 600; font-size: .85rem; }
     .brilliant { --c: var(--brilliant); } .great { --c: var(--great); } .best { --c: var(--best); } .excellent { --c: var(--excellent); } .good { --c: var(--good); }
@@ -281,6 +303,95 @@ export class ReviewComponent implements OnDestroy {
     if (!ex || !m) return 'la position de départ';
     return `${Math.ceil(ex.basePly / 2)}${ex.basePly % 2 ? '.' : '...'} ${m.san}`;
   });
+
+  moveNumber(ply: number): string {
+    return `${Math.ceil(ply / 2)}${ply % 2 ? '.' : '...'}`;
+  }
+
+  /** Commentaire du coup affiché : pourquoi c'est une faute, ou pourquoi c'était le seul coup. */
+  coachLines = computed<string[]>(() => {
+    const m = this.current();
+    const r = this.review();
+    if (!m || !r) return [];
+    const i = this.ply() - 1;
+    const before = r.evals[i];
+    const after = r.evals[i + 1];
+    try {
+      // Les explications détaillées parlent au joueur (« vous ») : réservées à ses propres coups.
+      const mine = m.color === this.userColor();
+      if (this.badClasses.includes(m.cls)) {
+        const lines = explainAttempt({ fen: m.fenBefore, color: m.color, attemptUci: m.uci, evalBefore: before, evalAfter: after });
+        const best = m.bestUci ? explainBest({ fen: m.fenBefore, color: m.color, bestUci: m.bestUci, evalBefore: before }) : [];
+        const out = mine ? [...lines, ...best] : [lines[0], best[0]];
+        return out.filter((l) => !!l && !l.startsWith("C'est le coup qui conserve"));
+      }
+      if (!mine) return [];
+      if (m.cls === 'great' || m.cls === 'brilliant') {
+        const lines = explainBest({ fen: m.fenBefore, color: m.color, bestUci: m.uci, evalBefore: before }).slice(1);
+        if (m.cls === 'brilliant') lines.unshift('Un sacrifice de matériel qui tient : bien vu !');
+        return lines;
+      }
+      if (m.cls === 'good' && m.bestSan) return [`Correct. Le moteur jouait ${m.bestSan}.`];
+    } catch {
+      /* position illisible : pas de commentaire */
+    }
+    return [];
+  });
+
+  /** Variante principale du moteur depuis la position avant le coup affiché (meilleure suite). */
+  bestLine = computed(() => {
+    const m = this.current();
+    const r = this.review();
+    if (!m || !r) return null;
+    const i = this.ply() - 1;
+    const pv = r.evals[i]?.pv ?? [];
+    if (pv.length < 2 || pv[0] === m.uci) {
+      // Coup joué = coup du moteur : on montre plutôt la suite après le coup.
+      const next = r.evals[i + 1]?.pv ?? [];
+      if (next.length < 2) return null;
+      return { label: 'Suite attendue :', basePly: this.ply(), fen: m.fenAfter, pv: next, text: this.pvText(m.fenAfter, next, this.ply()) };
+    }
+    return { label: 'Meilleure suite :', basePly: i, fen: m.fenBefore, pv, text: this.pvText(m.fenBefore, pv, i) };
+  });
+
+  private pvText(fen: string, pv: string[], ply: number): string {
+    const g = new Chess(fen);
+    const out: string[] = [];
+    for (const [k, u] of pv.slice(0, 6).entries()) {
+      try {
+        const mv = g.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] });
+        const p = ply + k + 1;
+        out.push(p % 2 ? `${Math.ceil(p / 2)}. ${mv.san}` : k === 0 ? `${p / 2}... ${mv.san}` : mv.san);
+      } catch {
+        break;
+      }
+    }
+    return out.join(' ');
+  }
+
+  /** Rejoue une variante du moteur en mode exploration (chaque coup est ensuite évalué). */
+  async playLine(basePly: number, fen: string, pv: string[]): Promise<void> {
+    const r = this.review();
+    if (!r || this.progress()) return;
+    this.stopExplore();
+    const g = new Chess(fen);
+    const moves: ExploredMove[] = [];
+    for (const u of pv.slice(0, 8)) {
+      try {
+        const before = g.fen();
+        const mv = g.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] });
+        moves.push({ san: mv.san, uci: u, from: mv.from, to: mv.to, color: mv.color, fenBefore: before, fenAfter: mv.after, cls: null, bestSan: '' });
+      } catch {
+        break;
+      }
+    }
+    if (!moves.length) return;
+    this.explore.set({ basePly, baseFen: fen, moves, evals: [r.evals[basePly], ...moves.map(() => null)], index: 1 });
+    for (let k = 0; k < moves.length; k++) {
+      if (this.explore()?.moves[k] !== moves[k]) return;
+      await this.evaluateExplored(moves[k], k + 1);
+    }
+  }
 
   /** Pastille d'évaluation du dernier coup affiché (partie ou variante). */
   badge = computed<{ square: string; cls: MoveClass } | null>(() => {
@@ -460,14 +571,14 @@ export class ReviewComponent implements OnDestroy {
   }
 
   /** Coup joué par l'utilisateur sur l'échiquier. */
-  onUserMove({ from, to }: { from: string; to: string }): void {
+  onUserMove({ from, to, promotion }: { from: string; to: string; promotion?: string }): void {
     const review = this.review();
     if (!review || this.progress()) return;
 
     const fenBefore = this.fen();
     let mv;
     try {
-      mv = new Chess(fenBefore).move({ from, to, promotion: 'q' }); // promotion en dame
+      mv = new Chess(fenBefore).move({ from, to, promotion: promotion ?? 'q' });
     } catch {
       return;
     }

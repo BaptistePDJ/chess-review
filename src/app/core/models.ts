@@ -14,6 +14,8 @@ export interface ChessComGame {
   rated: boolean;
   white: ChessComPlayer;
   black: ChessComPlayer;
+  /** Précisions calculées par chess.com, si la partie y a été analysée. */
+  accuracies?: { white: number; black: number };
 }
 
 /** Évaluation d'une position, toujours du point de vue des Blancs. */

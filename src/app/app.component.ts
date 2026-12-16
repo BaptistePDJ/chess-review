@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, inject, signal } from '@angular/core';
+import { Component, HostListener, inject, signal } from '@angular/core';
 import { ChessComService } from './core/chesscom.service';
 import { ChessComGame } from './core/models';
 import { GameListComponent } from './features/game-list/game-list.component';
@@ -14,11 +14,12 @@ import { TrainingComponent } from './features/training/training.component';
   standalone: true,
   imports: [GameListComponent, OpeningsComponent, PgnImportComponent, ReviewComponent, SettingsComponent, TrainingComponent],
   template: `
-    <main>
+    <main [class.reviewing]="!!selected()">
       <header class="top">
         <h1>Bilan de partie</h1>
         <div class="search">
-          <input #u placeholder="Pseudo chess.com" (keydown.enter)="search(u.value)" aria-label="Pseudo chess.com" />
+          <input #u placeholder="Pseudo chess.com" [value]="username()" (keydown.enter)="search(u.value)" aria-label="Pseudo chess.com"
+                 autocapitalize="none" autocomplete="off" spellcheck="false" enterkeyhint="search" />
           <button (click)="search(u.value)" [disabled]="loading()">Charger les parties</button>
         </div>
       </header>
@@ -37,13 +38,15 @@ import { TrainingComponent } from './features/training/training.component';
         <div [hidden]="!!selected()" class="pane">
           <app-pgn-import [username]="username()" (pick)="openImported($event)" />
           @if (games().length) {
-            <app-game-list [games]="games()" [username]="username()" (pick)="openGame($event)" />
+            <app-game-list [games]="games()" [username]="username()" [version]="listVersion()"
+                           [canLoadMore]="monthsLoaded() < archiveTotal()" [loadingMore]="loadingMore()"
+                           (pick)="openGame($event)" (more)="loadMore()" />
           } @else if (!loading()) {
             <p class="muted">Entre un pseudo chess.com pour lister ses dernières parties, ou importe un PGN, puis choisis une partie à analyser.</p>
           }
         </div>
         @if (selected(); as g) {
-          <button class="back" (click)="selected.set(null)">← Retour</button>
+          <button class="back" (click)="back()">← Retour aux parties</button>
           <app-review [game]="g" [username]="reviewUser()" />
         }
       </div>
@@ -98,6 +101,7 @@ import { TrainingComponent } from './features/training/training.component';
       .search input { flex: 1; min-width: 0; }
       .tabs { position: sticky; top: 0; z-index: 20; background: var(--ink); padding-top: .4rem; margin-top: -.4rem; }
       .tabs button { flex: 1; padding: .5rem .3rem; }
+      .reviewing .top .search { display: none; }
     }
   `],
 })
@@ -115,19 +119,78 @@ export class AppComponent {
   /** Les onglets lourds ne sont créés qu'à la première visite, puis conservés. */
   visited = signal({ openings: false });
 
+  private listScroll = 0;
+  listVersion = signal(0);
+  monthsLoaded = signal(0);
+  archiveTotal = signal(0);
+  loadingMore = signal(false);
+
+  constructor() {
+    // Dernier pseudo utilisé : les parties se rechargent toutes seules au lancement.
+    const saved = this.storage('get');
+    if (saved) void this.search(saved);
+  }
+
   openGame(game: ChessComGame): void {
     this.reviewUser.set(this.username());
-    this.selected.set(game);
+    this.show(game);
   }
 
   openImported(e: { game: ChessComGame; viewer: string }): void {
     this.reviewUser.set(e.viewer);
-    this.selected.set(e.game);
+    this.show(e.game);
+  }
+
+  private show(game: ChessComGame): void {
+    if (!this.selected()) {
+      this.listScroll = window.scrollY;
+      // Entrée d'historique : le bouton « retour » d'Android (ou du navigateur) ramène à la liste au lieu de quitter l'appli.
+      history.pushState({ review: true }, '');
+    }
+    this.selected.set(game);
+    window.scrollTo({ top: 0 });
+  }
+
+  back(): void {
+    if (history.state?.review) history.back();
+    else this.closeReview();
+  }
+
+  @HostListener('window:popstate')
+  closeReview(): void {
+    if (!this.selected()) return;
+    this.selected.set(null);
+    this.listVersion.update((v) => v + 1);
+    setTimeout(() => window.scrollTo({ top: this.listScroll }));
+  }
+
+  private storage(op: 'get' | 'set', value = ''): string {
+    try {
+      if (op === 'set') localStorage.setItem('chess-review:username', value);
+      return localStorage.getItem('chess-review:username') ?? '';
+    } catch {
+      return '';
+    }
   }
 
   setTab(t: 'games' | 'training' | 'openings' | 'settings'): void {
     this.tab.set(t);
     if (t === 'openings') this.visited.update((v) => ({ ...v, openings: true }));
+  }
+
+  async loadMore(): Promise<void> {
+    const name = this.username();
+    if (!name || this.loadingMore()) return;
+    this.loadingMore.set(true);
+    try {
+      const older = await this.chesscom.recentGames(name, 1, this.monthsLoaded());
+      this.monthsLoaded.update((m) => m + 1);
+      this.games.update((g) => [...g, ...older]);
+    } catch {
+      this.error.set('Impossible de charger le mois précédent.');
+    } finally {
+      this.loadingMore.set(false);
+    }
   }
 
   async search(raw: string): Promise<void> {
@@ -138,7 +201,10 @@ export class AppComponent {
     this.selected.set(null);
     try {
       this.games.set(await this.chesscom.recentGames(name, 2));
+      this.monthsLoaded.set(2);
+      this.archiveTotal.set(await this.chesscom.archiveCount(name));
       this.username.set(name);
+      this.storage('set', name);
       if (!this.games().length) this.error.set('Aucune partie d’échecs standard trouvée sur les 2 derniers mois.');
     } catch (e) {
       this.games.set([]);

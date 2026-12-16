@@ -157,6 +157,16 @@ export class ReviewService {
     return `chess-review:evals:v3:${depth}:${id}`;
   }
 
+  /** Identifiants (URL) des parties dont une analyse est en cache. */
+  analyzedIds(): Set<string> {
+    try {
+      const index = JSON.parse(localStorage.getItem('chess-review:evals:index') ?? '[]') as string[];
+      return new Set(index.map((k) => k.split(':').slice(4).join(':')));
+    } catch {
+      return new Set();
+    }
+  }
+
   private loadEvals(id: string, depth: number, expected: number): PositionEval[] | null {
     try {
       const raw = localStorage.getItem(this.evalsKey(id, depth));
@@ -170,7 +180,9 @@ export class ReviewService {
   private saveEvals(id: string, depth: number, evals: PositionEval[]): void {
     try {
       const key = this.evalsKey(id, depth);
-      const compact = evals.map((e) => ({ cp: e.cp, mate: e.mate, bestMove: e.bestMove, depth: e.depth, secondCp: e.secondCp ?? null }));
+      const compact = evals.map((e) => ({
+        cp: e.cp, mate: e.mate, bestMove: e.bestMove, depth: e.depth, secondCp: e.secondCp ?? null, pv: e.pv?.slice(0, 8),
+      }));
       localStorage.setItem(key, JSON.stringify(compact));
       // On ne garde que les 40 analyses les plus récentes.
       const indexKey = 'chess-review:evals:index';
