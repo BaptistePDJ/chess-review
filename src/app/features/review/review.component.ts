@@ -496,7 +496,7 @@ export class ReviewComponent implements OnDestroy {
   private async evaluateExplored(move: ExploredMove, idx: number): Promise<void> {
     const ctrl = (this.exploreCtrl ??= new AbortController());
     try {
-      const ev = await this.reviews.evaluate(move.fenAfter, this.depth(), ctrl.signal);
+      const ev = await this.reviews.evaluate(move.fenAfter, this.depth(), ctrl.signal, { multiPv: 2, priority: true });
       const ex = this.explore();
       if (!ex || ex.moves[idx - 1] !== move) return; // variante modifiée entre-temps
 

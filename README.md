@@ -106,6 +106,12 @@ Constats après comparaison avec chess.com :
 
 - Pool de moteurs Stockfish en parallèle (Web Workers) : les positions d'une partie sont indépendantes, donc ~×3 sur un
   processeur 4 cœurs. Réglable dans « Moteurs en parallèle » (défaut : cœurs − 1, max 4). Chaque moteur occupe de la mémoire (build WASM + NNUE)
+- Analyse en MultiPV 1 (≈ 2× plus rapide que MultiPV 2) ; la meilleure alternative (`secondCp`, pour les « grands coups ») n'est cherchée
+  (`go searchmoves`, profondeur − 2) que là où le joueur a joué le coup du moteur
+- La partie est découpée en tronçons (deux par moteur), chacun parcouru à rebours sur le même moteur : la table de hachage remplie
+  par la position suivante accélère la recherche. Mesuré sur une partie de 64 positions, profondeur 16, 3 moteurs (Chromium) :
+  19,4 s → 10,3 s, avec un écart moyen à une analyse de référence (profondeur 22) identique (19,5 → 18,7 cp)
+- L'exploration d'une variante passe devant les analyses en attente
 - Chaque recherche est plafonnée en temps (2,5 s ; 4 s à partir de la profondeur 14) pour éviter les positions pathologiques
 - Évaluations de chaque partie mises en cache dans `localStorage` (40 analyses max) : rouvrir une partie est instantané
 - Entraînement : balayage et vérification en parallèle, cache par partie

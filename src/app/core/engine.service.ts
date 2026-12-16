@@ -6,6 +6,10 @@ interface Job {
   depth: number;
   multiPv: number;
   movetime: number;
+  /** Coups autorisés (UCI `searchmoves`) : sert à évaluer la meilleure alternative à un coup. */
+  searchMoves?: string[];
+  /** File de travail : un moteur reprend de préférence les positions de la même file (table de hachage réutilisée). */
+  lane?: string;
   signal?: AbortSignal;
   resolve: (e: PositionEval) => void;
   reject: (e: unknown) => void;
@@ -15,6 +19,16 @@ interface Slot {
   worker?: Worker;
   busy: boolean;
   multiPv: number;
+  lastLane?: string;
+}
+
+/** Options d'une évaluation. */
+export interface EvalOptions {
+  multiPv?: number;
+  searchMoves?: string[];
+  lane?: string;
+  /** Passe devant les analyses en attente (exploration interactive). */
+  priority?: boolean;
 }
 
 const WORKERS_KEY = 'chess-review:workers';
@@ -56,10 +70,14 @@ export class EngineService {
    * Évalue une position. `multiPv` = 1 est plus rapide ; 2 fournit en plus la 2e meilleure ligne (`secondCp`).
    * Chaque recherche est bornée en temps pour éviter les positions pathologiques.
    */
-  evaluate(fen: string, depth: number, signal?: AbortSignal, multiPv = 2): Promise<PositionEval> {
+  evaluate(fen: string, depth: number, signal?: AbortSignal, multiPvOrOpts: number | EvalOptions = 2): Promise<PositionEval> {
     if (signal?.aborted) return Promise.reject(abortError());
+    const opts: EvalOptions = typeof multiPvOrOpts === 'number' ? { multiPv: multiPvOrOpts } : multiPvOrOpts;
     return new Promise<PositionEval>((resolve, reject) => {
-      const job: Job = { fen, depth, multiPv, movetime: depth >= 20 ? 15000 : depth >= 18 ? 10000 : depth >= 14 ? 5000 : 2500, signal, resolve, reject };
+      const job: Job = {
+        fen, depth, multiPv: opts.multiPv ?? 2, searchMoves: opts.searchMoves, lane: opts.lane,
+        movetime: depth >= 20 ? 15000 : depth >= 18 ? 10000 : depth >= 14 ? 5000 : 2500, signal, resolve, reject,
+      };
       signal?.addEventListener(
         'abort',
         () => {
@@ -71,7 +89,8 @@ export class EngineService {
         },
         { once: true },
       );
-      this.pending.push(job);
+      if (opts.priority) this.pending.unshift(job);
+      else this.pending.push(job);
       this.pump();
     });
   }
@@ -79,13 +98,28 @@ export class EngineService {
   // ---------- pool ----------
   private pump(): void {
     while (this.pending.length) {
-      const slot = this.slots.slice(0, this.maxWorkers()).find((s) => !s.busy);
-      if (!slot) {
+      const free = this.slots.slice(0, this.maxWorkers()).filter((s) => !s.busy && s.worker);
+      if (!free.length) {
         if (this.slots.length >= this.maxWorkers()) return;
         this.spawn();
         continue;
       }
-      this.run(slot, this.pending.shift()!);
+      // Affinité : un moteur libre reprend la file qu'il traitait (sa table de hachage contient déjà
+      // les positions voisines). Une tâche sans file (exploration, priorité) passe d'abord.
+      let slot = free[0];
+      let idx = 0;
+      if (this.pending[0].lane) {
+        for (const s of free) {
+          const i = this.pending.findIndex((j) => !!j.lane && j.lane === s.lastLane);
+          if (i >= 0) {
+            slot = s;
+            idx = i;
+            break;
+          }
+        }
+      }
+      const [job] = this.pending.splice(idx, 1);
+      this.run(slot, job);
     }
   }
 
@@ -134,6 +168,7 @@ export class EngineService {
   private run(slot: Slot, job: Job): void {
     const worker = slot.worker!;
     slot.busy = true;
+    if (job.lane) slot.lastLane = job.lane;
     if (job.multiPv !== slot.multiPv) {
       worker.postMessage(`setoption name MultiPV value ${job.multiPv}`);
       slot.multiPv = job.multiPv;
@@ -179,13 +214,16 @@ export class EngineService {
             secondCp: lines.get(2)?.cp ?? null,
           });
         }
-        this.pump();
+        // Différé : laisse la file qui vient d'être servie soumettre sa position suivante,
+        // pour qu'elle retombe sur ce moteur (affinité) plutôt que sur une autre file en attente.
+        setTimeout(() => this.pump(), 0);
       }
     };
 
     worker.addEventListener('message', onMsg);
     job.signal?.addEventListener('abort', onAbort);
     worker.postMessage(`position fen ${job.fen}`);
-    worker.postMessage(`go depth ${job.depth} movetime ${job.movetime}`);
+    const only = job.searchMoves?.length ? ` searchmoves ${job.searchMoves.join(' ')}` : '';
+    worker.postMessage(`go depth ${job.depth} movetime ${job.movetime}${only}`);
   }
 }

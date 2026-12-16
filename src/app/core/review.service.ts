@@ -1,7 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { Chess } from 'chess.js';
 import { gameAccuracy } from './accuracy';
-import { EngineService } from './engine.service';
+import { EngineService, EvalOptions } from './engine.service';
 import { GameReview, MoveClass, PositionEval, ReviewedMove, Side } from './models';
 
 /** Probabilité de gain (0–100) pour les Blancs à partir des centipions (formule Lichess). */
@@ -45,21 +45,19 @@ export class ReviewService {
     const history = chess.history({ verbose: true });
     const fens = [history[0]?.before ?? chess.fen(), ...history.map((m) => m.after)];
 
-    // Les positions sont indépendantes : on les envoie toutes au pool de moteurs (analyse en parallèle).
     const total = fens.length;
     const cached = cacheKey ? this.loadEvals(cacheKey, depth, total) : null;
-    let done = 0;
-    const evals: PositionEval[] =
-      cached ??
-      (await Promise.all(
-        fens.map(async (fen) => {
-          const ev = await this.evaluate(fen, depth, signal);
-          onProgress(++done, total);
-          return ev;
-        }),
-      ));
-    if (cached) onProgress(total, total);
-    else if (cacheKey) this.saveEvals(cacheKey, depth, evals);
+    let evals: PositionEval[];
+    if (cached) {
+      evals = cached;
+      onProgress(total, total);
+    } else {
+      // 1. Toutes les positions en MultiPV 1 (≈ 2× plus rapide que MultiPV 2), par tronçons parcourus à rebours.
+      evals = await this.evaluateLine(fens, depth, signal, 1, (done) => onProgress(done, total));
+      // 2. « Coups uniques » : seulement là où le joueur a trouvé le coup du moteur, on cherche la meilleure alternative.
+      evals = await this.findSecondBest(history, evals, depth, signal);
+      if (cacheKey) this.saveEvals(cacheKey, depth, evals);
+    }
 
     const counts = { w: emptyCounts(), b: emptyCounts() };
     const cpLosses: Record<Side, number[]> = { w: [], b: [] };
@@ -91,6 +89,67 @@ export class ReviewService {
       // Précision de partie : algorithme Lichess (moyenne pondérée par la volatilité + moyenne harmonique).
       accuracy: gameAccuracy(evals.map((e) => winPct(e.cp)), history[0]?.color ?? 'w'),
     };
+  }
+
+  /**
+   * Évalue une suite de positions consécutives d'une partie.
+   * La partie est découpée en tronçons (deux par moteur) ; chaque tronçon est parcouru à rebours sur un même moteur :
+   * la table de hachage, remplie par la position suivante, accélère la recherche (≈ 30 % de temps en moins mesuré).
+   */
+  async evaluateLine(
+    fens: string[],
+    depth: number,
+    signal: AbortSignal | undefined,
+    multiPv: number,
+    onEach?: (done: number) => void,
+  ): Promise<PositionEval[]> {
+    const out: PositionEval[] = new Array(fens.length);
+    const lanes = Math.max(1, Math.min(fens.length, this.engine.maxWorkers() * 2));
+    const size = Math.ceil(fens.length / lanes);
+    const laneId = Math.random().toString(36).slice(2);
+    let done = 0;
+    const chunks = Array.from({ length: lanes }, (_, k) => [k * size, Math.min(fens.length, (k + 1) * size)] as const).filter(
+      ([a, b]) => a < b,
+    );
+    await Promise.all(
+      chunks.map(async ([a, b], k) => {
+        for (let i = b - 1; i >= a; i--) {
+          out[i] = await this.evaluate(fens[i], depth, signal, { multiPv, lane: `${laneId}:${k}` });
+          onEach?.(++done);
+        }
+      }),
+    );
+    return out;
+  }
+
+  /**
+   * Complète `secondCp` (valeur de la meilleure alternative) pour les positions où le coup joué est celui du moteur,
+   * via `go searchmoves` sur les autres coups légaux. Inutile ailleurs : seul un « grand coup » s'en sert.
+   */
+  private async findSecondBest(
+    history: { from: string; to: string; promotion?: string; color: Side; before: string }[],
+    evals: PositionEval[],
+    depth: number,
+    signal?: AbortSignal,
+  ): Promise<PositionEval[]> {
+    const out = evals.map((e) => ({ ...e, secondCp: e.secondCp ?? null }));
+    await Promise.all(
+      history.map(async (m, i) => {
+        const uci = m.from + m.to + (m.promotion ?? '');
+        const before = out[i];
+        if (!before.bestMove || before.bestMove !== uci) return;
+        const moverBefore = m.color === 'w' ? winPct(before.cp) : 100 - winPct(before.cp);
+        if (moverBefore < 15) return; // un « grand coup » exige d'abord une position jouable
+        const others = new Chess(m.before)
+          .moves({ verbose: true })
+          .map((x) => x.from + x.to + (x.promotion ?? ''))
+          .filter((u) => u !== uci);
+        if (!others.length) return;
+        const alt = await this.engine.evaluate(m.before, Math.max(8, depth - 2), signal, { multiPv: 1, searchMoves: others });
+        out[i] = { ...before, secondCp: alt.cp };
+      }),
+    );
+    return out;
   }
 
   // --- cache persistant des évaluations d'une partie (rouvrir une partie est alors instantané) ---
@@ -125,7 +184,9 @@ export class ReviewService {
   }
 
   /** Évalue une position (mat, nulle et cache gérés ici). Utilisé par l'analyse et l'exploration. */
-  async evaluate(fen: string, depth: number, signal?: AbortSignal, multiPv = 2): Promise<PositionEval> {
+  async evaluate(fen: string, depth: number, signal?: AbortSignal, multiPvOrOpts: number | EvalOptions = 2): Promise<PositionEval> {
+    const opts: EvalOptions = typeof multiPvOrOpts === 'number' ? { multiPv: multiPvOrOpts } : multiPvOrOpts;
+    const multiPv = opts.multiPv ?? 2;
     const game = new Chess(fen);
     if (game.isCheckmate()) {
       // Le camp au trait est maté.
@@ -136,7 +197,7 @@ export class ReviewService {
     const key = `${fen.split(' ').slice(0, 4).join(' ')}|${depth}|${multiPv}`;
     const hit = this.cache.get(key);
     if (hit) return hit;
-    const ev = await this.engine.evaluate(fen, depth, signal, multiPv);
+    const ev = await this.engine.evaluate(fen, depth, signal, { ...opts, multiPv });
     this.cache.set(key, ev);
     return ev;
   }

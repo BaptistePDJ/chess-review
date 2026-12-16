@@ -79,13 +79,8 @@ export class TrainingService {
     const fens = [history[0].before, ...history.map((m) => m.after)];
 
     // 1. Balayage rapide de toutes les positions (en parallèle sur le pool de moteurs).
-    let done = 0;
-    const evals: PositionEval[] = await Promise.all(
-      fens.map(async (fen) => {
-        const ev = await this.reviews.evaluate(fen, preset.scan, signal, 1);
-        onProgress(++done, fens.length);
-        return ev;
-      }),
+    const evals: PositionEval[] = await this.reviews.evaluateLine(fens, preset.scan, signal, 1, (done) =>
+      onProgress(done, fens.length),
     );
 
     // 2. Candidats : erreurs et gaffes du joueur, hors positions déjà perdues.
