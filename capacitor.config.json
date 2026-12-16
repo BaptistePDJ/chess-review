@@ -1,0 +1,6 @@
+{
+  "appId": "fr.bilandepartie.app",
+  "appName": "Bilan de partie",
+  "webDir": "dist/chess-review/browser",
+  "android": { "backgroundColor": "#1c2530" }
+}

@@ -1,0 +1,35 @@
+import { Component, computed, input } from '@angular/core';
+
+/** Barre d'évaluation verticale : la partie claire représente l'avantage des Blancs. */
+@Component({
+  selector: 'app-eval-bar',
+  standalone: true,
+  template: `
+    <div class="bar" [class.flip]="orientation() === 'black'" role="img" [attr.aria-label]="'Évaluation ' + label()">
+      <div class="white" [style.height.%]="win()"></div>
+      <span class="lbl" [class.bottom]="atBottom()" [class.dark]="whiteLeads()">{{ label() }}</span>
+    </div>
+  `,
+  styles: [`
+    :host { display: block; }
+    .bar { position: relative; height: 100%; min-height: 120px; background: #2c2c2a; border-radius: 4px;
+           overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; }
+    .bar.flip { justify-content: flex-start; }
+    .white { background: #f1efe8; transition: height 300ms ease; }
+    .lbl { position: absolute; left: 0; right: 0; top: 2px; text-align: center; font-size: .62rem;
+           font-weight: 600; color: #f1efe8; font-variant-numeric: tabular-nums; }
+    .lbl.bottom { top: auto; bottom: 2px; }
+    .lbl.dark { color: #2c2c2a; }
+    @media (prefers-reduced-motion: reduce) { .white { transition: none; } }
+  `],
+})
+export class EvalBarComponent {
+  /** Probabilité de gain des Blancs (0–100). */
+  win = input.required<number>();
+  label = input<string>('');
+  orientation = input<'white' | 'black'>('white');
+
+  whiteLeads = computed(() => this.win() >= 50);
+  /** Le texte se place à la base de la couleur qui mène. */
+  atBottom = computed(() => this.whiteLeads() === (this.orientation() === 'white'));
+}

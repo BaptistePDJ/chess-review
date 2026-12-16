@@ -1,0 +1,116 @@
+# Bilan de partie (chess.com-like)
+
+Angular 19 · chess.js · chessground · Stockfish WASM (Web Worker) · API publique chess.com
+
+## Démarrage
+
+```bash
+npm install      # copie aussi Stockfish dans src/assets/stockfish (postinstall)
+npm start        # http://localhost:4200
+```
+
+Si le postinstall ne trouve pas le build Stockfish, copie à la main un `*-single*.js` + son `.wasm`
+dans `src/assets/stockfish/` et crée `engine.json` : `{ "js": "nom-du-fichier.js" }`.
+
+## Explorateur
+
+Une fois l'analyse terminée, joue un coup sur l'échiquier depuis n'importe quelle position : le mode exploration démarre.
+Chaque coup joué est évalué par Stockfish (évaluation, classement, meilleur coup). Tu peux naviguer dans la variante
+(◀ ▶ ou flèches du clavier) ; la barre d'évaluation à gauche du plateau suit la position explorée. « Reprendre » (ou Échap) revient à la position de la partie d'où tu es parti.
+
+## Structure
+
+```
+src/app/core/
+  chesscom.service.ts   archives + parties (API publique, CORS ok)
+  engine.service.ts     Worker Stockfish, UCI, file d'attente, annulation
+  review.service.ts     évaluation de chaque position, classification, précision
+  models.ts
+src/app/features/
+  board/        plateau (chessground, lecture seule)
+  eval-graph/   courbe d'avantage cliquable
+  game-list/    liste des parties
+  review/       bilan : plateau, résumé, commentaire, liste des coups
+```
+
+## Méthode
+
+- Probabilité de gain : `50 + 50 * (2 / (1 + exp(-0.00368208 * cp)) - 1)` (cp borné à ±1000)
+- Perte = baisse de la probabilité de gain du joueur entre la position avant et après son coup
+- Brillant : coup (quasi) parfait qui sacrifie une pièce (bilan matériel d'au moins −2 après l'échange), position pas déjà gagnée (< 85 %) et toujours jouable après (≥ 45 %)
+- Grand coup : coup du moteur dont la 2e meilleure ligne (MultiPV 2) vaut au moins 15 points de % de moins
+- Classes : meilleur (coup du moteur) · excellent ≤ 2 % · bon ≤ 5 % · imprécision ≤ 10 % · erreur ≤ 20 % · gaffe > 20 %
+- Précision par coup : `103.1668 * exp(-0.04354 * perte%) - 3.1669`, moyennée par joueur
+
+## Pastille d'évaluation, Elo estimé, outils
+
+- Pastille sur la case d'arrivée du dernier coup (★ meilleur, !! brillant, ! grand coup, ?! imprécision, ? erreur, ?? gaffe)
+- Elo estimé par joueur : `2500 − 1040 · ln(ACPL / 20)` (ACPL = perte moyenne en centipions par coup, bornée à ±1000, hors 5 premiers coups de chaque camp), borné entre 300 et 3000, puis tiré vers le classement réel quand la partie est courte (poids de l'estimation ≤ 70 %). Les points d'ancrage (≈ 85 d'ACPL vers 1000 Elo, 55 vers 1500, 33 vers 2000, 20 vers 2500) sont des ordres de grandeur à ajuster dans `review.service.ts`
+- Retourner l'échiquier ; sauter à votre erreur précédente / suivante
+
+## Entraînement (onglet « Entraînement »)
+
+1. Récupère les 10 / 15 / 20 dernières défaites du joueur (archives chess.com, jusqu'à 6 mois en arrière).
+2. Balayage rapide de chaque partie (MultiPV 1 ; profondeur 8 / 10 / 10 selon le réglage Rapide / Équilibrée / Précise), repère les erreurs et gaffes du joueur (hors positions déjà perdues), garde les 4 pires par partie.
+3. Vérification en profondeur (10 / 12 / 14 selon le réglage, « Rapide » par défaut) : meilleur coup fiable + confirmation de la faute.
+4. Problèmes mélangés : on joue sur l'échiquier ; le coup est comparé au meilleur coup, sinon évalué par le moteur
+   (coup alternatif aussi bon accepté). En cas d'échec : explication (évaluation avant/après, réfutation de l'adversaire,
+   matériel perdu, menace non parée), indice, nouvel essai ou solution commentée.
+5. Les parties analysées sont mises en cache dans `localStorage` (clé par pseudo et profondeurs).
+
+Les explications sont générées par règles (chess.js + variante principale du moteur), sans IA externe.
+
+## Import PGN (onglet « Parties »)
+
+« Importer un PGN » : coller un PGN ou choisir / déposer un fichier `.pgn` (une ou plusieurs parties, jusqu'à 200).
+Commentaires, variantes et annotations sont tolérés (seule la ligne principale est analysée) ; les positions de départ
+personnalisées (en-tête `FEN`) sont gérées ; les variantes (Chess960, etc.) sont refusées avec un message.
+Le « point de vue » détermine ton camp (orientation, tes erreurs, Elo) : automatique = ton pseudo chess.com s'il figure dans la partie, sinon les Blancs.
+Les analyses sont mises en cache comme les autres parties. Le parseur est dans `core/pgn-import.ts`.
+
+## Ouvertures (onglet « Ouvertures »)
+
+Données : base [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings) (domaine public, CC0), 3 865 lignes
+nommées en 149 familles, transformée en `src/assets/openings.json` par `scripts/build-openings.py`
+(`pip install chess && python3 scripts/build-openings.py` pour régénérer).
+
+- Chaque famille (ex. « Sicilian Defense ») devient un arbre de coups ; le poids d'un coup = nombre de lignes nommées qui passent par lui
+  (proxy de son importance théorique). La ligne principale suit toujours le coup le plus lourd
+- **Étudier** : parcourir une ligne, nom et code ECO à chaque coup, idée du coup (règles simples), continuations possibles et leurs noms
+- **S'entraîner** : tu joues le camp choisi, l'adversaire joue des coups de théorie (tirés au hasard, pondérés par le poids et par tes
+  erreurs passées) ; tout coup du livre est accepté ; hors livre : coups attendus, réessayer ou montrer ; le moteur nuance les coups hors livre
+  qui restent corrects. Points faibles mémorisés dans `localStorage`
+- Dans le bilan d'une partie : nom de l'ouverture reconnue et fin de la théorie
+
+Limites : la base donne noms et coups, pas de statistiques de popularité ni de plans expliqués.
+
+## Fidélité de l'analyse (précision, barre d'évaluation, Elo)
+
+Constats après comparaison avec chess.com :
+- **Moteur et profondeur** : chess.com analyse côté serveur avec Stockfish 18 et son réseau NNUE complet (source : support chess.com),
+  à une profondeur d'environ 18 à 26 selon le réglage (valeurs de la communauté, non officielles). Notre ancienne analyse
+  (Stockfish 16, profondeur 12) donnait des évaluations plus bruitées : d'où des écarts sur la barre d'évaluation.
+  Désormais : Stockfish 19 avec NNUE complet (≈ 95 Mo, `STOCKFISH_BUILD=lite npm install` pour la version légère sans NNUE) et profondeur par défaut 16
+  (≈ 0,4 s par position à la profondeur 14, ≈ 2 s à la 18, mesures Node sur un cœur ; l'info-bulle de l'évaluation affiche la profondeur atteinte)
+- **Précision** : on utilisait une moyenne simple des coups, qui noie les gaffes (une gaffe sur 30 coups ne retirait que ~2 points).
+  On applique maintenant l'algorithme documenté de Lichess : moyenne de (moyenne pondérée par la volatilité) et (moyenne harmonique), + bonus d'incertitude de 1 point.
+  Chess.com utilise CAPS2, dont la formule n'est pas publique : l'écart ne disparaîtra pas totalement
+- **Elo de partie** : chess.com le calcule en comparant la qualité des coups à ce qu'on attend d'un joueur de ton classement (il dépend donc de ton classement).
+  On fait de même à partir de l'ACPL : ACPL attendu par niveau (statistiques publiques, ancrées sur l'échelle Lichess puis converties vers l'échelle Chess.com),
+  corrigé par un **facteur de calibrage appris sur tes parties analysées** (rapport ACPL observé / attendu des deux joueurs, médiane, à partir de 3 parties).
+  Une partie reste un petit échantillon : l'estimation est rapprochée de ton classement (poids ≤ 80 %)
+- La classification des coups de chess.com dépend aussi du classement du joueur (modèle « Expected Points ») ; nous utilisons les mêmes seuils (0 / 0,02 / 0,05 / 0,10 / 0,20)
+  avec une courbe de gain unique (celle de Lichess)
+
+## Performance de l'analyse
+
+- Pool de moteurs Stockfish en parallèle (Web Workers) : les positions d'une partie sont indépendantes, donc ~×3 sur un
+  processeur 4 cœurs. Réglable dans « Moteurs en parallèle » (défaut : cœurs − 1, max 4). Chaque moteur occupe de la mémoire (build WASM + NNUE)
+- Chaque recherche est plafonnée en temps (2,5 s ; 4 s à partir de la profondeur 14) pour éviter les positions pathologiques
+- Évaluations de chaque partie mises en cache dans `localStorage` (40 analyses max) : rouvrir une partie est instantané
+- Entraînement : balayage et vérification en parallèle, cache par partie
+
+## Pistes suivantes
+
+- choix de la pièce de promotion (dame automatique pour l'instant), ouvertures (livre), analyse en MultiPV 2–3
+- Cache IndexedDB des analyses, plus de mois d'archives, filtres par cadence

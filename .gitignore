@@ -1,0 +1,14 @@
+node_modules
+dist
+.angular
+src/assets/stockfish/*
+!src/assets/stockfish/.gitkeep
+*.apk
+
+# Fichiers système et éditeurs
+*.log
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/

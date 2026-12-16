@@ -1,0 +1,33 @@
+{
+  "name": "chess-review",
+  "version": "0.1.0",
+  "scripts": {
+    "postinstall": "node scripts/copy-stockfish.mjs",
+    "start": "ng serve",
+    "build": "ng build",
+    "android": "ng build && cap sync android",
+    "apk": "node scripts/build-apk.mjs"
+  },
+  "private": true,
+  "dependencies": {
+    "@angular/common": "^19.0.0",
+    "@angular/compiler": "^19.0.0",
+    "@angular/core": "^19.0.0",
+    "@angular/platform-browser": "^19.0.0",
+    "@capacitor/android": "^7.6.11",
+    "@capacitor/core": "^7.6.11",
+    "chess.js": "^1.0.0",
+    "chessground": "^9.0.0",
+    "rxjs": "~7.8.0",
+    "stockfish": "^19.0.0",
+    "tslib": "^2.3.0",
+    "zone.js": "~0.15.0"
+  },
+  "devDependencies": {
+    "@angular-devkit/build-angular": "^19.0.0",
+    "@angular/cli": "^19.0.0",
+    "@angular/compiler-cli": "^19.0.0",
+    "@capacitor/cli": "^7.6.11",
+    "typescript": "~5.6.0"
+  }
+}

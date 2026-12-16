@@ -1,0 +1,545 @@
+import { Component, ElementRef, HostListener, OnDestroy, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { Chess } from 'chess.js';
+import {
+  ChessComGame, ExploredMove, ExploreState, GameReview, MOVE_LABELS, MOVE_LABELS_PLURAL, MoveClass, PositionEval, ReviewedMove,
+} from '../../core/models';
+import { EngineService } from '../../core/engine.service';
+import { OpeningBookService } from '../../core/opening-book.service';
+import { Calibration, calibration, gameRating, recordCalibration } from '../../core/elo';
+import { ReviewService, winPct } from '../../core/review.service';
+import { BoardComponent } from '../board/board.component';
+import { EvalBarComponent } from '../eval-bar/eval-bar.component';
+import { EvalGraphComponent } from '../eval-graph/eval-graph.component';
+
+const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+
+function formatEval(e: PositionEval | null | undefined): string {
+  if (!e) return '…';
+  if (e.mate === 0) return 'Mat';
+  if (e.mate !== null) return `#${Math.abs(e.mate)}`;
+  return (e.cp >= 0 ? '+' : '−') + (Math.abs(e.cp) / 100).toFixed(2);
+}
+
+@Component({
+  selector: 'app-review',
+  standalone: true,
+  imports: [BoardComponent, EvalBarComponent, EvalGraphComponent],
+  template: `
+    <div class="layout">
+      <section class="left">
+        @if (opening(); as o) {
+          <p class="opening"><strong>{{ o.name }}</strong> <small>{{ o.eco }} · théorie jusqu'au coup {{ o.move }}</small></p>
+        }
+        <header class="players">
+          <span>{{ top().username }} @if (top().rating) { <small>{{ top().rating }}</small> }</span>
+        </header>
+
+        <div class="board-row">
+          <app-eval-bar [win]="winNow()" [label]="evalLabel()" [orientation]="orientation()" />
+          <app-board
+            [fen]="fen()" [orientation]="orientation()" [lastMove]="lastMove()"
+            [interactive]="interactive()" [dests]="dests()" [arrow]="arrow()" [badge]="badge()" (moved)="onUserMove($event)" />
+        </div>
+
+        <header class="players">
+          <span>{{ bottom().username }} @if (bottom().rating) { <small>{{ bottom().rating }}</small> }</span>
+          <span class="eval" [attr.title]="depthLabel()">{{ evalLabel() }}</span>
+        </header>
+
+        <div class="controls">
+          <button (click)="nav(0)" [disabled]="!review()" aria-label="Début">⏮</button>
+          <button (click)="navBy(-1)" [disabled]="!review()" aria-label="Précédent">◀</button>
+          <button (click)="navBy(1)" [disabled]="!review()" aria-label="Suivant">▶</button>
+          <button (click)="nav(999)" [disabled]="!review()" aria-label="Fin">⏭</button>
+        </div>
+
+        @if (review()) {
+          <div class="tools">
+            <button class="toggle" [class.on]="showBest()" (click)="showBest.set(!showBest())" [attr.aria-pressed]="showBest()">
+              Meilleur coup
+            </button>
+            <button (click)="flipped.set(!flipped())">⇅ Retourner</button>
+            <button (click)="jumpMistake(-1)" [disabled]="!keyPlies().length" title="Votre erreur précédente">◀ Erreur</button>
+            <button (click)="jumpMistake(1)" [disabled]="!keyPlies().length" title="Votre erreur suivante">Erreur ▶</button>
+          </div>
+          @if (!explore()) {
+            <p class="hint">Joue un coup sur l'échiquier pour explorer une variante.</p>
+          }
+        }
+
+        @if (review(); as r) {
+          <app-eval-graph [points]="graph()" [current]="ply()" (select)="go($event)" />
+        }
+      </section>
+
+      <section class="right">
+        @if (progress(); as p) {
+          <div class="progress">
+            <p>Analyse en cours : position {{ p.done }} sur {{ p.total }}</p>
+            <progress [value]="p.done" [max]="p.total"></progress>
+            <button (click)="cancel()">Annuler</button>
+          </div>
+        }
+        @if (error()) { <p class="error">{{ error() }}</p> }
+
+        @if (explore(); as ex) {
+          <div class="explore">
+            <div class="explore-head">
+              <span><strong>Exploration</strong> depuis {{ baseLabel() }}</span>
+              <button class="primary" (click)="resume()">Reprendre</button>
+            </div>
+            @if (ex.moves.length) {
+              <div class="line">
+                @for (m of ex.moves; track $index) {
+                  <button class="mv" [class.active]="$index + 1 === ex.index" (click)="nav($index + 1)">
+                    <i class="dot" [class]="m.cls ?? ''"></i>{{ m.san }}
+                  </button>
+                }
+              </div>
+            }
+          </div>
+        }
+
+        @if (review(); as r) {
+          <div class="summary">
+            @for (side of sides(); track side.key) {
+              <div class="card">
+                <span class="name">{{ side.name }}</span>
+                <span class="acc">{{ r.accuracy[side.key].toFixed(1) }}<small> % précision</small></span>
+                <span class="elo">≈ {{ elo(side.key) }} <small>Elo estimé</small></span>
+                <span class="chips">
+                  @for (c of chipClasses; track c) {
+                    @if (r.counts[side.key][c] > 0 || badClasses.includes(c)) {
+                      <span class="chip" [class]="c">{{ r.counts[side.key][c] }} {{ chipLabel(c, r.counts[side.key][c]) }}</span>
+                    }
+                  }
+                </span>
+              </div>
+            }
+          </div>
+
+          <p class="hint">Elo estimé d'après la perte moyenne de centipions, comparée à celle attendue à ton niveau ({{ calibNote() }}). Indicatif : chess.com n'utilise pas la même méthode.</p>
+
+          <div class="comment">
+            @if (explore()) {
+              @if (exploredCurrent(); as m) {
+                @if (m.cls; as cls) {
+                  <span class="badge" [class]="cls">{{ labels[cls] }}</span>
+                  <strong>{{ m.san }}</strong>
+                  @if (cls === 'inaccuracy' || cls === 'mistake' || cls === 'blunder') {
+                    <span>— le moteur préférait {{ m.bestSan }}</span>
+                  }
+                } @else {
+                  <strong>{{ m.san }}</strong>
+                  <span class="muted">Analyse en cours…</span>
+                }
+              } @else {
+                <span class="muted">Position d'origine</span>
+              }
+            } @else {
+              @if (current(); as m) {
+                <span class="badge" [class]="m.cls">{{ labels[m.cls] }}</span>
+                <strong>{{ m.san }}</strong>
+                @if (m.cls === 'inaccuracy' || m.cls === 'mistake' || m.cls === 'blunder') {
+                  <span>— le moteur préférait {{ m.bestSan || m.bestUci }}</span>
+                }
+              } @else {
+                <span class="muted">Position de départ</span>
+              }
+            }
+          </div>
+
+          <ol class="moves">
+            @for (row of rows(); track row.n) {
+              <li>
+                <span class="n">{{ row.n }}.</span>
+                @for (cell of row.cells; track cell.ply) {
+                  <button class="mv" [class.active]="cell.ply === ply()" (click)="go(cell.ply)">
+                    <i class="dot" [class]="cell.m.cls"></i>{{ cell.m.san }}
+                  </button>
+                }
+              </li>
+            }
+          </ol>
+        }
+
+        <div class="options">
+          <label>Précision
+            <select [value]="depth()" (change)="depth.set(+$any($event.target).value)">
+              <option value="12">Rapide (12)</option>
+              <option value="14">Équilibrée (14)</option>
+              <option value="16">Précise (16) — par défaut</option>
+              <option value="18">Très précise (18) — proche de chess.com</option>
+              <option value="20">Maximale (20) — lent</option>
+            </select>
+          </label>
+          <label>Moteurs en parallèle
+            <select [value]="engine.maxWorkers()" (change)="engine.setMaxWorkers(+$any($event.target).value)">
+              @for (n of workerChoices; track n) { <option [value]="n">{{ n }}</option> }
+            </select>
+          </label>
+          <button (click)="run()" [disabled]="!!progress()">Relancer l'analyse</button>
+        </div>
+      </section>
+    </div>
+  `,
+  styles: [`
+    .layout { display: grid; grid-template-columns: minmax(0, 560px) minmax(280px, 1fr); gap: 1.5rem; align-items: start; }
+    @media (max-width: 860px) { .layout { grid-template-columns: 1fr; } }
+    .left { display: grid; gap: .6rem; }
+    .opening { margin: 0; font-size: .9rem; }
+    .board-row { display: grid; grid-template-columns: 1.5rem minmax(0, 1fr); gap: .5rem; align-items: stretch; }
+    .players { display: flex; justify-content: space-between; font-weight: 600; }
+    small { color: var(--muted); font-weight: 400; }
+    .eval { font-variant-numeric: tabular-nums; color: var(--accent); }
+    .controls { display: grid; grid-template-columns: repeat(4, 1fr); gap: .4rem; }
+    .tools { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+    .hint { color: var(--muted); font-size: .85rem; margin: 0; }
+    .elo { font-size: 1.05rem; font-variant-numeric: tabular-nums; }
+    .toggle.on { background: var(--best); border-color: var(--best); color: #11161d; font-weight: 600; }
+    .right { display: grid; gap: 1rem; }
+    .explore { background: var(--panel); border: 1px solid var(--accent); border-radius: 8px; padding: .8rem; display: grid; gap: .6rem; }
+    .explore-head { display: flex; justify-content: space-between; align-items: center; gap: .6rem; flex-wrap: wrap; }
+    .primary { background: var(--accent); border-color: var(--accent); color: #1c2530; font-weight: 600; }
+    .primary:hover:not(:disabled) { background: #f1d386; }
+    .line { display: flex; flex-wrap: wrap; gap: .2rem; }
+    .summary { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; }
+    .card { background: var(--panel); border-radius: 8px; padding: .8rem; display: grid; gap: .3rem; }
+    .name { color: var(--muted); font-size: .85rem; }
+    .acc { font-family: var(--serif); font-size: 1.9rem; }
+    .chips { display: grid; gap: .15rem; font-size: .8rem; }
+    .chip::before, .dot, .badge { background: var(--c, var(--muted)); }
+    .chip::before { content: ''; display: inline-block; width: .55rem; height: .55rem; border-radius: 50%; margin-right: .4rem; }
+    .comment { background: var(--panel); border-radius: 8px; padding: .8rem; display: flex; gap: .6rem; align-items: center; flex-wrap: wrap; min-height: 3rem; }
+    .muted { color: var(--muted); }
+    .badge { padding: .15rem .55rem; border-radius: 4px; color: #11161d; font-weight: 600; font-size: .85rem; }
+    .brilliant { --c: var(--brilliant); } .great { --c: var(--great); } .best { --c: var(--best); } .excellent { --c: var(--excellent); } .good { --c: var(--good); }
+    .inaccuracy { --c: var(--inaccuracy); } .mistake { --c: var(--mistake); } .blunder { --c: var(--blunder); }
+    .moves { list-style: none; margin: 0; padding: 0; max-height: 340px; overflow: auto; display: grid; gap: .1rem; }
+    .moves li { display: grid; grid-template-columns: 2.4rem 1fr 1fr; align-items: center; }
+    .n { color: var(--muted); font-size: .85rem; }
+    .mv { background: transparent; border: 0; text-align: left; padding: .3rem .5rem; display: flex; align-items: center; gap: .45rem; }
+    .mv.active { background: var(--panel-2); outline: 1px solid var(--accent); }
+    .dot { width: .55rem; height: .55rem; border-radius: 50%; display: inline-block; }
+    .progress { background: var(--panel); border-radius: 8px; padding: .8rem; display: grid; gap: .5rem; }
+    progress { width: 100%; accent-color: var(--accent); }
+    .options { display: flex; gap: .8rem; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+    select { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: .35rem .5rem; margin-left: .4rem; }
+    .error { color: var(--blunder); }
+  `],
+})
+export class ReviewComponent implements OnDestroy {
+  game = input.required<ChessComGame>();
+  username = input.required<string>();
+
+  private reviews = inject(ReviewService);
+  readonly engine = inject(EngineService);
+  private book = inject(OpeningBookService);
+  private el = inject<ElementRef<HTMLElement>>(ElementRef);
+  private ctrl?: AbortController;
+  private exploreCtrl?: AbortController;
+
+  readonly labels = MOVE_LABELS;
+  readonly badClasses: MoveClass[] = ['inaccuracy', 'mistake', 'blunder'];
+  readonly workerChoices = [1, 2, 3, 4, 6, 8];
+  readonly chipClasses: MoveClass[] = ['brilliant', 'great', 'inaccuracy', 'mistake', 'blunder'];
+
+  chipLabel(c: MoveClass, n: number): string {
+    return n > 1 ? MOVE_LABELS_PLURAL[c] : MOVE_LABELS[c].toLowerCase();
+  }
+
+  depth = signal(16);
+  calib = signal<Calibration>({ factor: 1, games: 0 });
+  ply = signal(0);
+  review = signal<GameReview | null>(null);
+  progress = signal<{ done: number; total: number } | null>(null);
+  error = signal('');
+  /** Non nul quand l'utilisateur explore une variante hors de la partie. */
+  explore = signal<ExploreState | null>(null);
+  /** Affiche la flèche du meilleur coup du moteur pour la position courante. */
+  showBest = signal(false);
+
+  /** Camp de l'utilisateur dans cette partie. */
+  userColor = computed<'w' | 'b'>(() => (this.game().white.username.toLowerCase() === this.username() ? 'w' : 'b'));
+  flipped = signal(false);
+  orientation = computed<'white' | 'black'>(() => {
+    const mine = this.userColor() === 'w' ? 'white' : 'black';
+    return this.flipped() ? (mine === 'white' ? 'black' : 'white') : mine;
+  });
+  top = computed(() => (this.orientation() === 'white' ? this.game().black : this.game().white));
+  bottom = computed(() => (this.orientation() === 'white' ? this.game().white : this.game().black));
+
+  fen = computed(() => {
+    const ex = this.explore();
+    if (ex) return ex.index === 0 ? ex.baseFen : ex.moves[ex.index - 1].fenAfter;
+    return this.review()?.fens[this.ply()] ?? START_FEN;
+  });
+  current = computed<ReviewedMove | null>(() => (this.ply() > 0 ? (this.review()?.moves[this.ply() - 1] ?? null) : null));
+  exploredCurrent = computed<ExploredMove | null>(() => {
+    const ex = this.explore();
+    return ex && ex.index > 0 ? ex.moves[ex.index - 1] : null;
+  });
+  lastMove = computed<[string, string] | null>(() => {
+    const m = this.explore() ? this.exploredCurrent() : this.current();
+    return m ? [m.from, m.to] : null;
+  });
+  graph = computed(() => this.review()?.evals.map((e) => winPct(e.cp)) ?? []);
+  evalLabel = computed(() => {
+    const ex = this.explore();
+    return formatEval(ex ? ex.evals[ex.index] : this.review()?.evals[this.ply()]);
+  });
+  baseLabel = computed(() => {
+    const ex = this.explore();
+    const m = ex && ex.basePly > 0 ? this.review()?.moves[ex.basePly - 1] : null;
+    if (!ex || !m) return 'la position de départ';
+    return `${Math.ceil(ex.basePly / 2)}${ex.basePly % 2 ? '.' : '...'} ${m.san}`;
+  });
+
+  /** Pastille d'évaluation du dernier coup affiché (partie ou variante). */
+  badge = computed<{ square: string; cls: MoveClass } | null>(() => {
+    const m = this.explore() ? this.exploredCurrent() : this.current();
+    return m && m.cls ? { square: m.to, cls: m.cls } : null;
+  });
+
+  /** Coups de l'utilisateur classés imprécision, erreur ou gaffe (numéros de demi-coups). */
+  keyPlies = computed(() => {
+    const moves = this.review()?.moves ?? [];
+    const me = this.userColor();
+    return moves.flatMap((m, i) => (m.color === me && this.badClasses.includes(m.cls) ? [i + 1] : []));
+  });
+
+  /** Ouverture reconnue dans la partie (dernière position nommée du livre). */
+  opening = computed(() => {
+    const r = this.review();
+    if (!r || !this.book.ready()) return null;
+    const o = this.book.identify(r.fens);
+    return o ? { name: o.entry.name, eco: o.entry.eco, move: Math.ceil(o.ply / 2) } : null;
+  });
+
+  calibNote = computed(() => {
+    const n = this.calib().games;
+    return n >= 3 ? `calibré sur ${n} parties analysées` : 'pas encore calibré : analyse quelques parties pour le fiabiliser';
+  });
+
+  /** Profondeur atteinte par le moteur sur la position affichée (info-bulle de l'évaluation). */
+  depthLabel = computed(() => {
+    const ex = this.explore();
+    const e = ex ? ex.evals[ex.index] : this.review()?.evals[this.ply()];
+    return e?.depth ? `Profondeur du moteur : ${e.depth}` : '';
+  });
+
+  /** Elo estimé affiché pour un camp. */
+  elo(side: 'w' | 'b'): number {
+    const r = this.review();
+    if (!r) return 0;
+    const rating = side === 'w' ? this.game().white.rating : this.game().black.rating;
+    return gameRating(r.acpl[side], rating, r.moves.length / 2, this.calib());
+  }
+
+  jumpMistake(dir: 1 | -1): void {
+    const ex = this.explore();
+    const from = ex ? ex.basePly : this.ply();
+    const plies = this.keyPlies();
+    const target = dir > 0 ? plies.find((p) => p > from) : [...plies].reverse().find((p) => p < from);
+    if (target !== undefined) this.go(target);
+  }
+
+  /** Probabilité de gain des Blancs pour la barre d'évaluation (dernière évaluation connue en exploration). */
+  winNow = computed(() => {
+    const ex = this.explore();
+    let e: PositionEval | null | undefined;
+    if (ex) {
+      for (let i = ex.index; i >= 0 && !e; i--) e = ex.evals[i];
+    } else {
+      e = this.review()?.evals[this.ply()];
+    }
+    if (!e) return 50;
+    if (e.mate !== null) return e.cp > 0 ? 100 : 0;
+    return winPct(e.cp);
+  });
+
+  arrow = computed<[string, string] | null>(() => {
+    if (!this.showBest()) return null;
+    const ex = this.explore();
+    const best = (ex ? ex.evals[ex.index] : this.review()?.evals[this.ply()])?.bestMove;
+    return best && best.length >= 4 ? [best.slice(0, 2), best.slice(2, 4)] : null;
+  });
+
+  /** Le plateau est jouable une fois l'analyse terminée (le moteur est alors libre). */
+  interactive = computed(() => !!this.review() && !this.progress());
+  dests = computed(() => {
+    const dests = new Map<string, string[]>();
+    for (const m of new Chess(this.fen()).moves({ verbose: true })) {
+      dests.set(m.from, [...(dests.get(m.from) ?? []), m.to]);
+    }
+    return dests;
+  });
+
+  sides = computed(() => [
+    { key: 'w' as const, name: this.game().white.username },
+    { key: 'b' as const, name: this.game().black.username },
+  ]);
+  rows = computed(() => {
+    const moves = this.review()?.moves ?? [];
+    const out: { n: number; cells: { ply: number; m: ReviewedMove }[] }[] = [];
+    for (let i = 0; i < moves.length; i += 2) {
+      const cells = [{ ply: i + 1, m: moves[i] }];
+      if (moves[i + 1]) cells.push({ ply: i + 2, m: moves[i + 1] });
+      out.push({ n: i / 2 + 1, cells });
+    }
+    return out;
+  });
+
+  constructor() {
+    void this.book.load();
+    // Relance l'analyse quand la partie change.
+    effect(() => {
+      this.game();
+      untracked(() => void this.run());
+    });
+  }
+
+  async run(): Promise<void> {
+    this.ctrl?.abort();
+    this.stopExplore();
+    const ctrl = (this.ctrl = new AbortController());
+    this.review.set(null);
+    this.error.set('');
+    this.ply.set(0);
+    this.progress.set({ done: 0, total: 1 });
+    try {
+      const r = await this.reviews.analyze(
+        this.game().pgn,
+        this.depth(),
+        (done, total) => this.progress.set({ done, total }),
+        ctrl.signal,
+        this.game().url,
+      );
+      if (!ctrl.signal.aborted) {
+        // Calibrage : le rapport ACPL observé / attendu des deux joueurs alimente l'estimation d'Elo.
+        const g = this.game();
+        if (r.moves.length >= 20) {
+          recordCalibration(this.depth(), g.url, [
+            { rating: g.white.rating, acpl: r.acpl.w },
+            { rating: g.black.rating, acpl: r.acpl.b },
+          ]);
+        }
+        this.calib.set(calibration(this.depth()));
+        this.review.set(r);
+      }
+    } catch (e) {
+      if ((e as Error).name !== 'AbortError') this.error.set((e as Error).message || "L'analyse a échoué.");
+    } finally {
+      if (this.ctrl === ctrl) this.progress.set(null);
+    }
+  }
+
+  cancel(): void {
+    this.ctrl?.abort();
+  }
+
+  /** Va à un coup de la partie (quitte l'exploration s'il y en a une). */
+  go(target: number): void {
+    this.stopExplore();
+    const max = this.review()?.moves.length ?? 0;
+    this.ply.set(Math.max(0, Math.min(max, target)));
+  }
+
+  /** Navigation contextuelle : dans la variante en mode exploration, sinon dans la partie. */
+  nav(target: number): void {
+    const ex = this.explore();
+    if (ex) this.explore.set({ ...ex, index: Math.max(0, Math.min(ex.moves.length, target)) });
+    else this.go(target);
+  }
+
+  navBy(delta: number): void {
+    const ex = this.explore();
+    this.nav((ex ? ex.index : this.ply()) + delta);
+  }
+
+  /** Revient à la position de la partie d'où l'exploration est partie. */
+  resume(): void {
+    const ex = this.explore();
+    if (!ex) return;
+    this.stopExplore();
+    this.ply.set(ex.basePly);
+  }
+
+  private stopExplore(): void {
+    this.exploreCtrl?.abort();
+    this.exploreCtrl = undefined;
+    this.explore.set(null);
+  }
+
+  /** Coup joué par l'utilisateur sur l'échiquier. */
+  onUserMove({ from, to }: { from: string; to: string }): void {
+    const review = this.review();
+    if (!review || this.progress()) return;
+
+    const fenBefore = this.fen();
+    let mv;
+    try {
+      mv = new Chess(fenBefore).move({ from, to, promotion: 'q' }); // promotion en dame
+    } catch {
+      return;
+    }
+    const uci = mv.from + mv.to + (mv.promotion ?? '');
+
+    const ex: ExploreState = this.explore() ?? {
+      basePly: this.ply(), baseFen: fenBefore, moves: [], evals: [review.evals[this.ply()]], index: 0,
+    };
+
+    // Même coup que le suivant de la variante : on avance simplement.
+    if (ex.moves[ex.index]?.uci === uci) {
+      this.explore.set({ ...ex, index: ex.index + 1 });
+      return;
+    }
+
+    const move: ExploredMove = {
+      san: mv.san, uci, from: mv.from, to: mv.to, color: mv.color,
+      fenBefore, fenAfter: mv.after, cls: null, bestSan: '',
+    };
+    const moves = [...ex.moves.slice(0, ex.index), move];
+    const evals = [...ex.evals.slice(0, ex.index + 1), null];
+    this.explore.set({ ...ex, moves, evals, index: moves.length });
+    void this.evaluateExplored(move, moves.length);
+  }
+
+  private async evaluateExplored(move: ExploredMove, idx: number): Promise<void> {
+    const ctrl = (this.exploreCtrl ??= new AbortController());
+    try {
+      const ev = await this.reviews.evaluate(move.fenAfter, this.depth(), ctrl.signal);
+      const ex = this.explore();
+      if (!ex || ex.moves[idx - 1] !== move) return; // variante modifiée entre-temps
+
+      const before = ex.evals[idx - 1];
+      const evals = [...ex.evals];
+      evals[idx] = ev;
+      const moves = [...ex.moves];
+      if (before) {
+        const { cls } = this.reviews.judge(before, ev, move.color, move.uci, move.fenBefore);
+        moves[idx - 1] = { ...move, cls, bestSan: this.reviews.sanOf(move.fenBefore, before.bestMove) };
+      }
+      this.explore.set({ ...ex, moves, evals });
+    } catch (e) {
+      if ((e as Error).name !== 'AbortError') this.error.set((e as Error).message || "L'analyse a échoué.");
+    }
+  }
+
+  @HostListener('window:keydown', ['$event'])
+  onKey(e: KeyboardEvent): void {
+    if (this.el.nativeElement.offsetParent === null) return; // onglet masqué
+    const tag = (e.target as HTMLElement | null)?.tagName;
+    if (tag === 'INPUT' || tag === 'SELECT') return;
+    if (e.key === 'ArrowLeft') this.navBy(-1);
+    else if (e.key === 'ArrowRight') this.navBy(1);
+    else if (e.key === 'Home') this.nav(0);
+    else if (e.key === 'End') this.nav(999);
+    else if (e.key === 'Escape') this.resume();
+  }
+
+  ngOnDestroy(): void {
+    this.ctrl?.abort();
+    this.exploreCtrl?.abort();
+  }
+}

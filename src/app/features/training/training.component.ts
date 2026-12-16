@@ -1,0 +1,445 @@
+import { Component, OnDestroy, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { Chess, Square } from 'chess.js';
+import { explainAttempt, explainBest, pieceName } from '../../core/explain';
+import { MOVE_LABELS, MoveClass, TrainingProblem } from '../../core/models';
+import { ReviewService } from '../../core/review.service';
+import { ScanProgress, TRAINING_PRESETS, TrainingPreset, TrainingService } from '../../core/training.service';
+import { BoardComponent } from '../board/board.component';
+
+type Phase = 'idle' | 'scanning' | 'solving' | 'done';
+type Status = 'asking' | 'checking' | 'wrong' | 'right' | 'alt' | 'revealed';
+type Outcome = 'first' | 'retry' | 'failed';
+
+const PREFS_KEY = 'chess-review:training:prefs';
+
+function loadPrefs(): { count?: number; preset?: string } {
+  try {
+    return JSON.parse(localStorage.getItem(PREFS_KEY) ?? '{}');
+  } catch {
+    return {};
+  }
+}
+
+function shuffle<T>(a: T[]): T[] {
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+@Component({
+  selector: 'app-training',
+  standalone: true,
+  imports: [BoardComponent],
+  template: `
+    @if (phase() === 'idle') {
+      <div class="card intro">
+        <h2>Travaille tes erreurs</h2>
+        <p>
+          On analyse tes dernières défaites, on repère tes erreurs et tes gaffes, puis tu retrouves le meilleur coup
+          position par position, comme un problème. Si tu rates, une explication te dit pourquoi.
+        </p>
+        <div class="seg" role="group" aria-label="Nombre de défaites">
+          @for (n of counts; track n) {
+            <button [class.on]="count() === n" (click)="setCount(n)">{{ n }} dernières défaites</button>
+          }
+        </div>
+        <div class="seg" role="group" aria-label="Précision de l'analyse">
+          @for (pr of presets; track pr.id) {
+            <button [class.on]="presetId() === pr.id" (click)="setPreset(pr.id)">{{ pr.label }}</button>
+          }
+        </div>
+        <button class="primary" (click)="startScan()">Analyser et s'entraîner</button>
+        <p class="muted">
+          « Rapide » suffit pour s'entraîner et se fait en quelques minutes ; les niveaux supérieurs fiabilisent le meilleur
+          coup au prix d'une analyse plus longue. Les parties déjà analysées sont gardées en cache : la fois suivante est
+          quasi instantanée.
+        </p>
+        @if (error()) { <p class="error">{{ error() }}</p> }
+      </div>
+    } @else if (phase() === 'scanning') {
+      <div class="card">
+        @if (progress(); as p) {
+          <p>Analyse de tes défaites : partie {{ p.game }} / {{ p.games }} · position {{ p.done }} / {{ p.total }}</p>
+        } @else {
+          <p>Récupération des parties sur chess.com…</p>
+        }
+        <progress [value]="scanPercent()" max="100"></progress>
+        <p class="muted">{{ problems().length }} problème(s) trouvé(s) jusqu'ici.</p>
+        <div class="actions">
+          <button class="primary" (click)="stopAndStart()" [disabled]="!problems().length">Arrêter et commencer</button>
+          <button (click)="cancelScan()">Annuler</button>
+        </div>
+      </div>
+    } @else if (phase() === 'solving' && current()) {
+      <div class="layout">
+        <section class="left">
+          <div class="muted">Problème {{ index() + 1 }} / {{ problems().length }}</div>
+          <app-board
+            [fen]="boardFen()" [orientation]="orientation()" [lastMove]="lastMove()"
+            [interactive]="interactive()" [dests]="dests()" [badge]="badge()" (moved)="onMove($event)" />
+        </section>
+
+        <section class="right">
+          <div class="card">
+            <p class="ctx">
+              Contre <strong>{{ current()!.opponent }}</strong> · coup {{ moveNumber() }} ·
+              tu jouais les {{ current()!.color === 'w' ? 'blancs' : 'noirs' }}
+            </p>
+
+            @switch (status()) {
+              @case ('asking') {
+                <h3>À toi de jouer</h3>
+                <p>Trouve le meilleur coup.</p>
+                @if (showHint()) { <p class="hint">{{ hintText() }}</p> }
+              }
+              @case ('checking') { <p class="muted">Analyse de ton coup…</p> }
+              @case ('right') { <h3 class="ok">Bravo, c'est le meilleur coup !</h3> }
+              @case ('alt') { <h3 class="ok">Très bon coup !</h3> }
+              @case ('wrong') { <h3 class="ko">Ce n'est pas le meilleur coup</h3> }
+              @case ('revealed') { <h3>Solution</h3> }
+            }
+
+            @for (l of feedback(); track $index) { <p>{{ l }}</p> }
+
+            @if (solution().length) {
+              <p class="sub">{{ status() === 'revealed' ? 'Pourquoi ce coup ?' : 'Pourquoi ?' }}</p>
+              <ul>
+                @for (l of solution(); track $index) { <li>{{ l }}</li> }
+              </ul>
+            }
+
+            @if (resolved()) {
+              <p class="played">
+                Dans la partie, tu avais joué <strong>{{ current()!.playedSan }}</strong>
+                ({{ labels[current()!.cls].toLowerCase() }}).
+              </p>
+            }
+
+            <div class="actions">
+              @if (status() === 'asking') {
+                <button (click)="showHint.set(true)">Indice</button>
+                <button (click)="reveal()">Voir la solution</button>
+                <button (click)="next()">Passer</button>
+              } @else if (status() === 'wrong') {
+                <button class="primary" (click)="retry()">Réessayer</button>
+                <button (click)="reveal()">Voir la solution</button>
+                <button (click)="next()">Passer</button>
+              } @else if (resolved()) {
+                <button class="primary" (click)="next()">{{ isLast() ? 'Terminer' : 'Suivant →' }}</button>
+              }
+            </div>
+          </div>
+        </section>
+      </div>
+    } @else if (phase() === 'done') {
+      <div class="card intro">
+        <h2>Séance terminée</h2>
+        <p class="score">{{ summary().first }} / {{ problems().length }} <small>trouvés du premier coup</small></p>
+        <ul>
+          <li>{{ summary().retry }} trouvé(s) après un nouvel essai</li>
+          <li>{{ summary().failed }} à revoir (solution affichée ou passé)</li>
+        </ul>
+        <div class="actions">
+          <button class="primary" (click)="restart()">Refaire la séance</button>
+          <button (click)="newScan()">Nouvelle analyse</button>
+        </div>
+      </div>
+    }
+  `,
+  styles: [`
+    :host { display: block; }
+    .card { background: var(--panel); border-radius: 8px; padding: 1rem; display: grid; gap: .7rem; align-content: start; }
+    .intro { max-width: 640px; }
+    h2, h3 { margin: 0; font-family: var(--serif); font-weight: 600; }
+    p, ul { margin: 0; }
+    ul { padding-left: 1.2rem; display: grid; gap: .3rem; }
+    .muted, .ctx { color: var(--muted); font-size: .9rem; }
+    .ok { color: var(--best); } .ko { color: var(--blunder); }
+    .sub { font-weight: 600; margin-top: .3rem; }
+    .hint { color: var(--accent); }
+    .played { color: var(--muted); font-size: .9rem; }
+    .error { color: var(--blunder); }
+    .seg { display: flex; gap: .4rem; flex-wrap: wrap; }
+    .seg button.on { background: var(--accent); border-color: var(--accent); color: #1c2530; font-weight: 600; }
+    .primary { background: var(--accent); border-color: var(--accent); color: #1c2530; font-weight: 600; }
+    .primary:hover:not(:disabled) { background: #f1d386; }
+    .actions { display: flex; gap: .5rem; flex-wrap: wrap; margin-top: .3rem; }
+    progress { width: 100%; accent-color: var(--accent); }
+    .layout { display: grid; grid-template-columns: minmax(0, 560px) minmax(280px, 1fr); gap: 1.5rem; align-items: start; }
+    @media (max-width: 860px) { .layout { grid-template-columns: 1fr; } }
+    .left { display: grid; gap: .5rem; }
+    .score { font-family: var(--serif); font-size: 2.2rem; }
+    .score small { font-size: .9rem; color: var(--muted); font-family: var(--sans); }
+  `],
+})
+export class TrainingComponent implements OnDestroy {
+  username = input.required<string>();
+
+  private training = inject(TrainingService);
+  private reviews = inject(ReviewService);
+  private scanCtrl?: AbortController;
+  private solveCtrl?: AbortController;
+
+  readonly counts = [10, 15, 20];
+  readonly presets = TRAINING_PRESETS;
+  presetId = signal<TrainingPreset['id']>(
+    TRAINING_PRESETS.find((p) => p.id === loadPrefs().preset)?.id ?? 'fast',
+  );
+  /** Réglage figé au lancement de la séance. */
+  private session: TrainingPreset = TRAINING_PRESETS[0];
+  readonly labels = MOVE_LABELS;
+
+  count = signal([10, 15, 20].includes(loadPrefs().count ?? 0) ? loadPrefs().count! : 10);
+  phase = signal<Phase>('idle');
+  progress = signal<ScanProgress | null>(null);
+  problems = signal<TrainingProblem[]>([]);
+  error = signal('');
+
+  index = signal(0);
+  status = signal<Status>('asking');
+  attempts = signal(0);
+  outcomes = signal<Record<number, Outcome>>({});
+  boardFen = signal('');
+  lastMove = signal<[string, string] | null>(null);
+  badge = signal<{ square: string; cls: MoveClass } | null>(null);
+  feedback = signal<string[]>([]);
+  solution = signal<string[]>([]);
+  showHint = signal(false);
+
+  current = computed(() => this.problems()[this.index()] ?? null);
+  orientation = computed<'white' | 'black'>(() => (this.current()?.color === 'b' ? 'black' : 'white'));
+  interactive = computed(() => this.phase() === 'solving' && this.status() === 'asking');
+  resolved = computed(() => ['right', 'alt', 'revealed'].includes(this.status()));
+  isLast = computed(() => this.index() >= this.problems().length - 1);
+  moveNumber = computed(() => Math.ceil((this.current()?.ply ?? 1) / 2));
+  scanPercent = computed(() => {
+    const p = this.progress();
+    return p ? Math.round(((p.game - 1 + p.done / p.total) / p.games) * 100) : 0;
+  });
+  summary = computed(() => {
+    const vals = Object.values(this.outcomes());
+    return {
+      first: vals.filter((o) => o === 'first').length,
+      retry: vals.filter((o) => o === 'retry').length,
+      failed: this.problems().length - vals.filter((o) => o !== 'failed').length,
+    };
+  });
+  hintText = computed(() => {
+    const p = this.current();
+    const piece = p ? new Chess(p.fen).get(p.bestUci.slice(0, 2) as Square) : null;
+    return piece ? `Le coup à trouver est joué par ${pieceName(piece.type)}.` : '';
+  });
+  dests = computed(() => {
+    const dests = new Map<string, string[]>();
+    const fen = this.boardFen();
+    if (!fen) return dests;
+    for (const m of new Chess(fen).moves({ verbose: true })) dests.set(m.from, [...(dests.get(m.from) ?? []), m.to]);
+    return dests;
+  });
+
+  constructor() {
+    // Nouveau pseudo : on repart de zéro.
+    effect(() => {
+      this.username();
+      untracked(() => this.reset());
+    });
+  }
+
+  setCount(n: number): void {
+    this.count.set(n);
+    this.savePrefs();
+  }
+
+  setPreset(id: TrainingPreset['id']): void {
+    this.presetId.set(id);
+    this.savePrefs();
+  }
+
+  private savePrefs(): void {
+    try {
+      localStorage.setItem(PREFS_KEY, JSON.stringify({ count: this.count(), preset: this.presetId() }));
+    } catch {
+      /* stockage indisponible */
+    }
+  }
+
+  private reset(): void {
+    this.scanCtrl?.abort();
+    this.solveCtrl?.abort();
+    this.phase.set('idle');
+    this.progress.set(null);
+    this.problems.set([]);
+    this.error.set('');
+    this.index.set(0);
+  }
+
+  // ---------- analyse ----------
+  async startScan(): Promise<void> {
+    this.reset();
+    this.session = this.presets.find((p) => p.id === this.presetId()) ?? TRAINING_PRESETS[0];
+    this.phase.set('scanning');
+    const ctrl = (this.scanCtrl = new AbortController());
+    try {
+      await this.training.scan(
+        this.username(),
+        this.count(),
+        this.session,
+        (p) => this.progress.set(p),
+        (found) => this.problems.update((a) => [...a, ...found]),
+        ctrl.signal,
+      );
+      if (!this.problems().length) {
+        this.error.set('Aucune erreur ou gaffe exploitable trouvée dans ces défaites.');
+        this.phase.set('idle');
+        return;
+      }
+      this.startSolving();
+    } catch (e) {
+      if ((e as Error).name === 'AbortError') return; // arrêt volontaire, géré par les boutons
+      const status = (e as { status?: number }).status;
+      this.error.set(status === 404 ? 'Utilisateur introuvable.' : ((e as Error).message || "L'analyse a échoué."));
+      this.phase.set('idle');
+    } finally {
+      if (this.scanCtrl === ctrl) this.progress.set(null);
+    }
+  }
+
+  stopAndStart(): void {
+    this.scanCtrl?.abort();
+    if (this.problems().length) this.startSolving();
+  }
+
+  cancelScan(): void {
+    this.scanCtrl?.abort();
+    this.problems.set([]);
+    this.phase.set('idle');
+  }
+
+  // ---------- résolution ----------
+  private startSolving(): void {
+    this.problems.update((a) => shuffle([...a]));
+    this.outcomes.set({});
+    this.phase.set('solving');
+    this.loadProblem(0);
+  }
+
+  private loadProblem(i: number): void {
+    this.solveCtrl?.abort();
+    this.solveCtrl = new AbortController();
+    this.index.set(i);
+    this.attempts.set(0);
+    this.resetBoard();
+  }
+
+  private resetBoard(): void {
+    const p = this.current();
+    if (!p) return;
+    this.boardFen.set(p.fen);
+    this.lastMove.set(p.lastMove);
+    this.badge.set(null);
+    this.feedback.set([]);
+    this.solution.set([]);
+    this.showHint.set(false);
+    this.status.set('asking');
+  }
+
+  retry(): void {
+    this.resetBoard();
+  }
+
+  async onMove({ from, to }: { from: string; to: string }): Promise<void> {
+    const p = this.current();
+    if (!p || this.status() !== 'asking') return;
+    let mv;
+    try {
+      mv = new Chess(p.fen).move({ from, to, promotion: 'q' });
+    } catch {
+      return;
+    }
+    const uci = mv.from + mv.to + (mv.promotion ?? '');
+    const idx = this.index();
+    this.attempts.update((n) => n + 1);
+    this.boardFen.set(mv.after);
+    this.lastMove.set([mv.from, mv.to]);
+
+    if (uci === p.bestUci) {
+      this.resolve('right', { square: mv.to, cls: 'best' }, [], explainBest(p));
+      return;
+    }
+
+    this.status.set('checking');
+    try {
+      const after = await this.reviews.evaluate(mv.after, this.session.deep, this.solveCtrl?.signal, 1);
+      if (this.index() !== idx) return;
+      const { cls } = this.reviews.judge(p.evalBefore, after, p.color, uci, p.fen);
+      if (cls === 'best' || cls === 'excellent' || cls === 'great' || cls === 'brilliant') {
+        this.resolve(
+          'alt', { square: mv.to, cls },
+          [`${mv.san} est aussi un très bon coup, mais le moteur préférait ${p.bestSan}.`],
+          explainBest(p).slice(1),
+        );
+      } else {
+        this.badge.set({ square: mv.to, cls });
+        this.feedback.set(
+          explainAttempt({ fen: p.fen, color: p.color, attemptUci: uci, evalBefore: p.evalBefore, evalAfter: after }),
+        );
+        this.status.set('wrong');
+      }
+    } catch (e) {
+      if ((e as Error).name === 'AbortError') return;
+      this.feedback.set(["Impossible d'analyser ce coup."]);
+      this.status.set('wrong');
+    }
+  }
+
+  private resolve(status: Status, badge: { square: string; cls: MoveClass }, feedback: string[], solution: string[]): void {
+    this.badge.set(badge);
+    this.feedback.set(feedback);
+    this.solution.set(solution);
+    this.status.set(status);
+    const outcome: Outcome = this.attempts() <= 1 ? 'first' : 'retry';
+    this.outcomes.update((o) => ({ ...o, [this.index()]: outcome }));
+  }
+
+  reveal(): void {
+    const p = this.current();
+    if (!p) return;
+    try {
+      const d = new Chess(p.fen).move({ from: p.bestUci.slice(0, 2), to: p.bestUci.slice(2, 4), promotion: p.bestUci[4] });
+      this.boardFen.set(d.after);
+      this.lastMove.set([d.from, d.to]);
+      this.badge.set({ square: d.to, cls: 'best' });
+    } catch {
+      /* position inattendue : on affiche seulement l'explication */
+    }
+    this.solution.set(explainBest(p));
+    this.status.set('revealed');
+    this.outcomes.update((o) => ({ ...o, [this.index()]: 'failed' }));
+  }
+
+  next(): void {
+    const i = this.index();
+    if (!this.outcomes()[i]) this.outcomes.update((o) => ({ ...o, [i]: 'failed' }));
+    if (i + 1 >= this.problems().length) {
+      this.solveCtrl?.abort();
+      this.phase.set('done');
+    } else {
+      this.loadProblem(i + 1);
+    }
+  }
+
+  restart(): void {
+    this.startSolving();
+  }
+
+  newScan(): void {
+    this.reset();
+  }
+
+  ngOnDestroy(): void {
+    this.scanCtrl?.abort();
+    this.solveCtrl?.abort();
+  }
+}

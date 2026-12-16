@@ -1,0 +1,159 @@
+import { Injectable, inject } from '@angular/core';
+import { Chess } from 'chess.js';
+import { ChessComService } from './chesscom.service';
+import { ChessComGame, PositionEval, Side, TrainingProblem } from './models';
+import { ReviewService, winPct } from './review.service';
+
+export interface ScanProgress {
+  game: number;
+  games: number;
+  done: number;
+  total: number;
+}
+
+const CACHE_VERSION = 'v3';
+
+/** Profondeur du balayage de toutes les positions, puis de la vérification des coups suspects. */
+export interface TrainingPreset {
+  id: 'fast' | 'balanced' | 'precise';
+  label: string;
+  scan: number;
+  deep: number;
+}
+
+export const TRAINING_PRESETS: TrainingPreset[] = [
+  { id: 'fast', label: 'Rapide (10)', scan: 8, deep: 10 },
+  { id: 'balanced', label: 'Équilibrée (12)', scan: 10, deep: 12 },
+  { id: 'precise', label: 'Précise (14)', scan: 10, deep: 14 },
+];
+
+/** Repère les erreurs et gaffes des dernières défaites d'un joueur et les transforme en problèmes. */
+@Injectable({ providedIn: 'root' })
+export class TrainingService {
+  private chesscom = inject(ChessComService);
+  private reviews = inject(ReviewService);
+
+  private readonly maxPerGame = 4;
+
+  async scan(
+    username: string,
+    count: number,
+    preset: TrainingPreset,
+    onProgress: (p: ScanProgress) => void,
+    onProblems: (problems: TrainingProblem[]) => void,
+    signal: AbortSignal,
+  ): Promise<void> {
+    const games = await this.chesscom.recentLosses(username, count);
+    const cache = this.loadCache(username, preset);
+
+    for (let g = 0; g < games.length; g++) {
+      if (signal.aborted) throw new DOMException('Analyse annulée', 'AbortError');
+      const game = games[g];
+      let problems = cache[game.url];
+      if (!problems) {
+        problems = await this.analyzeGame(game, username, preset, (done, total) =>
+          onProgress({ game: g + 1, games: games.length, done, total }), signal);
+        cache[game.url] = problems;
+        this.saveCache(username, preset, cache);
+      } else {
+        onProgress({ game: g + 1, games: games.length, done: 1, total: 1 });
+      }
+      onProblems(problems);
+    }
+  }
+
+  private async analyzeGame(
+    game: ChessComGame,
+    username: string,
+    preset: TrainingPreset,
+    onProgress: (done: number, total: number) => void,
+    signal: AbortSignal,
+  ): Promise<TrainingProblem[]> {
+    const chess = new Chess();
+    chess.loadPgn(game.pgn);
+    const history = chess.history({ verbose: true });
+    if (history.length < 8) return [];
+
+    const color: Side = game.white.username.toLowerCase() === username ? 'w' : 'b';
+    const opponent = color === 'w' ? game.black.username : game.white.username;
+    const fens = [history[0].before, ...history.map((m) => m.after)];
+
+    // 1. Balayage rapide de toutes les positions (en parallèle sur le pool de moteurs).
+    let done = 0;
+    const evals: PositionEval[] = await Promise.all(
+      fens.map(async (fen) => {
+        const ev = await this.reviews.evaluate(fen, preset.scan, signal, 1);
+        onProgress(++done, fens.length);
+        return ev;
+      }),
+    );
+
+    // 2. Candidats : erreurs et gaffes du joueur, hors positions déjà perdues.
+    const candidates = history
+      .map((m, i) => ({ m, i }))
+      .filter(({ m }) => m.color === color)
+      .map(({ m, i }) => {
+        const uci = m.from + m.to + (m.promotion ?? '');
+        const { cls, diff } = this.reviews.judge(evals[i], evals[i + 1], color, uci, m.before);
+        const wb = winPct(evals[i].cp);
+        return { m, i, uci, cls, diff, moverBefore: color === 'w' ? wb : 100 - wb };
+      })
+      .filter((c) => (c.cls === 'mistake' || c.cls === 'blunder') && c.moverBefore >= 12)
+      .sort((a, b) => b.diff - a.diff)
+      .slice(0, this.maxPerGame);
+
+    // 3. Vérification en profondeur : meilleur coup fiable + confirmation de la faute.
+    const built = await Promise.all(
+      candidates.map(async (c): Promise<TrainingProblem | null> => {
+        const [before, after] = await Promise.all([
+          this.reviews.evaluate(c.m.before, preset.deep, signal, 2),
+          this.reviews.evaluate(c.m.after, preset.deep, signal, 1),
+        ]);
+        if (!before.bestMove || before.bestMove === c.uci) return null;
+        const verdict = this.reviews.judge(before, after, color, c.uci, c.m.before);
+        if (verdict.cls !== 'mistake' && verdict.cls !== 'blunder') return null;
+
+        const prev = c.i > 0 ? history[c.i - 1] : null;
+        return {
+          id: `${game.url}#${c.i + 1}`,
+          gameUrl: game.url,
+          gameEndTime: game.end_time,
+          opponent,
+          ply: c.i + 1,
+          color,
+          fen: c.m.before,
+          lastMove: prev ? [prev.from, prev.to] : null,
+          playedSan: c.m.san,
+          playedUci: c.uci,
+          cls: verdict.cls,
+          bestUci: before.bestMove,
+          bestSan: this.reviews.sanOf(c.m.before, before.bestMove),
+          evalBefore: before,
+          evalAfterPlayed: after,
+        };
+      }),
+    );
+    return built.filter((p): p is TrainingProblem => p !== null);
+  }
+
+  // --- cache local (évite de ré-analyser les parties déjà traitées) ---
+  private key(username: string, preset: TrainingPreset): string {
+    return `chess-review:training:${CACHE_VERSION}:${preset.scan}-${preset.deep}:${username}`;
+  }
+
+  private loadCache(username: string, preset: TrainingPreset): Record<string, TrainingProblem[]> {
+    try {
+      return JSON.parse(localStorage.getItem(this.key(username, preset)) ?? '{}');
+    } catch {
+      return {};
+    }
+  }
+
+  private saveCache(username: string, preset: TrainingPreset, cache: Record<string, TrainingProblem[]>): void {
+    try {
+      localStorage.setItem(this.key(username, preset), JSON.stringify(cache));
+    } catch {
+      /* stockage plein ou indisponible : on continue sans cache */
+    }
+  }
+}

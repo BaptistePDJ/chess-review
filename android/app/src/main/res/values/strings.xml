@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Bilan de partie</string>
+    <string name="title_activity_main">Bilan de partie</string>
+    <string name="package_name">fr.bilandepartie.app</string>
+    <string name="custom_url_scheme">fr.bilandepartie.app</string>
+</resources>
