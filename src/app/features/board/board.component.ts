@@ -7,7 +7,7 @@ import type { Key } from 'chessground/types';
 import { MOVE_LABELS, MoveClass } from '../../core/models';
 
 const SYMBOLS: Record<MoveClass, string> = {
-  brilliant: '!!', great: '!', best: '★', excellent: '✓', good: '✓', inaccuracy: '?!', mistake: '?', blunder: '??',
+  brilliant: '!!', great: '!', best: '★', excellent: '✓', good: '✓', book: '📖', inaccuracy: '?!', mistake: '?', blunder: '??',
 };
 
 @Component({
@@ -54,7 +54,7 @@ const SYMBOLS: Record<MoveClass, string> = {
     .promo-pc piece { position: absolute; inset: 6%; width: 88%; height: 88%; background-size: cover; }
     .brilliant { --c: var(--brilliant, #2ec4b6); } .great { --c: var(--great, #5b9bd5); }
     .best { --c: var(--best, #7fb069); } .excellent { --c: var(--excellent, #a9c97e); color: #1c2a10; }
-    .good { --c: var(--good, #8fa3b8); } .inaccuracy { --c: var(--inaccuracy, #f2c14e); color: #2b2100; }
+    .good { --c: var(--good, #8fa3b8); } .book { --c: var(--book, #a88b6a); } .inaccuracy { --c: var(--inaccuracy, #f2c14e); color: #2b2100; }
     .mistake { --c: var(--mistake, #e8893a); } .blunder { --c: var(--blunder, #d1453b); }
   `],
 })

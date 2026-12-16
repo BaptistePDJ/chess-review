@@ -23,7 +23,7 @@ export function classify(loss: number, isBest: boolean): MoveClass {
 const clampCp = (cp: number) => Math.max(-1000, Math.min(1000, cp));
 
 const emptyCounts = (): Record<MoveClass, number> => ({
-  brilliant: 0, great: 0, best: 0, excellent: 0, good: 0, inaccuracy: 0, mistake: 0, blunder: 0,
+  brilliant: 0, great: 0, best: 0, excellent: 0, good: 0, book: 0, inaccuracy: 0, mistake: 0, blunder: 0,
 });
 
 const PIECE_VALUE: Record<string, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };

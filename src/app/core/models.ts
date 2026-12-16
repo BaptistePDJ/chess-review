@@ -28,7 +28,7 @@ export interface PositionEval {
   secondCp?: number | null; // 2e meilleure ligne (Blancs), si elle existe — sert à repérer les « coups uniques »
 }
 
-export type MoveClass = 'brilliant' | 'great' | 'best' | 'excellent' | 'good' | 'inaccuracy' | 'mistake' | 'blunder';
+export type MoveClass = 'brilliant' | 'great' | 'best' | 'excellent' | 'good' | 'book' | 'inaccuracy' | 'mistake' | 'blunder';
 
 export type Side = 'w' | 'b';
 
@@ -84,6 +84,7 @@ export const MOVE_LABELS: Record<MoveClass, string> = {
   best: 'Meilleur',
   excellent: 'Excellent',
   good: 'Bon',
+  book: 'Théorique',
   inaccuracy: 'Imprécision',
   mistake: 'Erreur',
   blunder: 'Gaffe',
@@ -95,6 +96,7 @@ export const MOVE_LABELS_PLURAL: Record<MoveClass, string> = {
   best: 'meilleurs',
   excellent: 'excellents',
   good: 'bons',
+  book: 'théoriques',
   inaccuracy: 'imprécisions',
   mistake: 'erreurs',
   blunder: 'gaffes',

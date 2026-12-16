@@ -4,6 +4,7 @@ import {
   ChessComGame, ExploredMove, ExploreState, GameReview, MOVE_LABELS, MOVE_LABELS_PLURAL, MoveClass, PositionEval, ReviewedMove,
 } from '../../core/models';
 import { EngineService } from '../../core/engine.service';
+import { SoundService } from '../../core/sound.service';
 import { explainAttempt, explainBest } from '../../core/explain';
 import { OpeningBookService } from '../../core/opening-book.service';
 import { Calibration, calibration, gameRating, recordCalibration } from '../../core/elo';
@@ -11,6 +12,12 @@ import { ReviewService, winPct } from '../../core/review.service';
 import { BoardComponent } from '../board/board.component';
 import { EvalBarComponent } from '../eval-bar/eval-bar.component';
 import { EvalGraphComponent } from '../eval-graph/eval-graph.component';
+
+const DEPTH_KEY = 'chess-review:depth';
+function readDepth(): number {
+  const d = parseInt(globalThis.localStorage?.getItem(DEPTH_KEY) ?? '', 10);
+  return [12, 14, 16, 18, 20].includes(d) ? d : 16;
+}
 
 const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 
@@ -68,6 +75,8 @@ function formatEval(e: PositionEval | null | undefined): string {
         <div class="controls">
           <button (click)="nav(0)" [disabled]="!review()" aria-label="Début">⏮</button>
           <button (click)="navBy(-1)" [disabled]="!review()" aria-label="Précédent">◀</button>
+          <button (click)="toggleAutoplay()" [disabled]="!review()" [class.on]="autoplay()"
+                  [attr.aria-label]="autoplay() ? 'Pause' : 'Lecture automatique'"><span class="play">{{ autoplay() ? '❚❚' : '▷' }}</span></button>
           <button (click)="navBy(1)" [disabled]="!review()" aria-label="Suivant">▶</button>
           <button (click)="nav(999)" [disabled]="!review()" aria-label="Fin">⏭</button>
         </div>
@@ -128,7 +137,7 @@ function formatEval(e: PositionEval | null | undefined): string {
         }
 
         @if (review(); as r) {
-          <app-eval-graph [points]="graph()" [current]="ply()" (select)="go($event)" />
+          <app-eval-graph [points]="graph()" [current]="ply()" (select)="goUser($event)" />
         }
       </section>
 
@@ -168,7 +177,7 @@ function formatEval(e: PositionEval | null | undefined): string {
               <li>
                 <span class="n">{{ row.n }}.</span>
                 @for (cell of row.cells; track cell.ply) {
-                  <button class="mv" [class.active]="cell.ply === ply()" (click)="go(cell.ply)">
+                  <button class="mv" [class.active]="cell.ply === ply()" (click)="goUser(cell.ply)">
                     <i class="dot" [class]="cell.m.cls"></i>{{ cell.m.san }}
                   </button>
                 }
@@ -178,7 +187,23 @@ function formatEval(e: PositionEval | null | undefined): string {
         }
 
         <div class="options">
-          <span class="hint">Analyse : profondeur {{ depth() }}</span>
+          <label>Précision
+            <select [value]="depth()" (change)="setDepth(+$any($event.target).value)">
+              <option value="12">Rapide (12)</option>
+              <option value="14">Équilibrée (14)</option>
+              <option value="16">Précise (16) — par défaut</option>
+              <option value="18">Très précise (18) — proche de chess.com</option>
+              <option value="20">Maximale (20) — lent</option>
+            </select>
+          </label>
+          <label>Moteurs en parallèle
+            <select [value]="engine.maxWorkers()" (change)="engine.setMaxWorkers(+$any($event.target).value)">
+              @for (n of workerChoices; track n) { <option [value]="n">{{ n }}</option> }
+            </select>
+          </label>
+          <button class="toggle" [class.on]="sound.enabled()" (click)="sound.toggle()" [attr.aria-pressed]="sound.enabled()">
+            {{ sound.enabled() ? '🔊 Sons' : '🔇 Sons' }}
+          </button>
           <button (click)="run()" [disabled]="!!progress()">Relancer l'analyse</button>
         </div>
       </section>
@@ -193,7 +218,9 @@ function formatEval(e: PositionEval | null | undefined): string {
     .players { display: flex; justify-content: space-between; font-weight: 600; }
     small { color: var(--muted); font-weight: 400; }
     .eval { font-variant-numeric: tabular-nums; color: var(--accent); }
-    .controls { display: grid; grid-template-columns: repeat(4, 1fr); gap: .4rem; }
+    .controls { display: grid; grid-template-columns: repeat(5, 1fr); gap: .4rem; }
+    .controls .play { font-size: 1.05rem; line-height: 1; }
+    .controls .on { background: var(--accent); border-color: var(--accent); color: #1c2530; }
     .tools { display: grid; grid-template-columns: repeat(4, 1fr); gap: .4rem; }
     .tools button { padding: .45rem .3rem; font-size: .88rem; white-space: nowrap; }
     .coach { background: var(--panel); border-radius: 8px; padding: .7rem .8rem; display: grid; gap: .35rem; min-height: 3.2rem; }
@@ -222,7 +249,7 @@ function formatEval(e: PositionEval | null | undefined): string {
     .chip::before { content: ''; display: inline-block; width: .55rem; height: .55rem; border-radius: 50%; margin-right: .4rem; }
     .muted { color: var(--muted); }
     .badge { padding: .15rem .55rem; border-radius: 4px; color: #11161d; font-weight: 600; font-size: .85rem; }
-    .brilliant { --c: var(--brilliant); } .great { --c: var(--great); } .best { --c: var(--best); } .excellent { --c: var(--excellent); } .good { --c: var(--good); }
+    .brilliant { --c: var(--brilliant); } .great { --c: var(--great); } .best { --c: var(--best); } .excellent { --c: var(--excellent); } .good { --c: var(--good); } .book { --c: var(--book); }
     .inaccuracy { --c: var(--inaccuracy); } .mistake { --c: var(--mistake); } .blunder { --c: var(--blunder); }
     .moves { list-style: none; margin: 0; padding: 0; max-height: 340px; overflow: auto; display: grid; gap: .1rem; }
     .moves li { display: grid; grid-template-columns: 2.4rem 1fr 1fr; align-items: center; }
@@ -256,8 +283,38 @@ export class ReviewComponent implements OnDestroy {
     return n > 1 ? MOVE_LABELS_PLURAL[c] : MOVE_LABELS[c].toLowerCase();
   }
 
-  /** Profondeur de l'analyse en cours, reprise du réglage de l'onglet Paramètres à chaque lancement. */
-  depth = signal(this.settings.depth());
+  readonly sound = inject(SoundService);
+  depth = signal(readDepth());
+  autoplay = signal(false);
+  private autoTimer?: ReturnType<typeof setInterval>;
+
+  setDepth(d: number): void {
+    this.depth.set(d);
+    try {
+      localStorage.setItem(DEPTH_KEY, String(d));
+    } catch {
+      /* stockage indisponible */
+    }
+  }
+
+  toggleAutoplay(): void {
+    if (this.autoplay()) return this.stopAutoplay();
+    const ex = this.explore();
+    const atEnd = ex ? ex.index >= ex.moves.length : this.ply() >= (this.review()?.moves.length ?? 0);
+    if (atEnd) this.nav(0);
+    this.autoplay.set(true);
+    this.autoTimer = setInterval(() => {
+      const e = this.explore();
+      const end = e ? e.index >= e.moves.length : this.ply() >= (this.review()?.moves.length ?? 0);
+      if (end) this.stopAutoplay();
+      else this.step(1);
+    }, 1100);
+  }
+
+  private stopAutoplay(): void {
+    clearInterval(this.autoTimer);
+    this.autoplay.set(false);
+  }
   calib = signal<Calibration>({ factor: 1, games: 0 });
   ply = signal(0);
   review = signal<GameReview | null>(null);
@@ -324,6 +381,10 @@ export class ReviewComponent implements OnDestroy {
         const best = m.bestUci ? explainBest({ fen: m.fenBefore, color: m.color, bestUci: m.bestUci, evalBefore: before }) : [];
         const out = mine ? [...lines, ...best] : [lines[0], best[0]];
         return out.filter((l) => !!l && !l.startsWith("C'est le coup qui conserve"));
+      }
+      if (m.cls === 'book') {
+        const o = this.book.identify(r.fens.slice(0, this.ply() + 1));
+        return [o ? `Coup de la théorie : ${o.entry.name} (${o.entry.eco}).` : 'Coup de la théorie.'];
       }
       if (!mine) return [];
       if (m.cls === 'great' || m.cls === 'brilliant') {
@@ -439,7 +500,7 @@ export class ReviewComponent implements OnDestroy {
     const from = ex ? ex.basePly : this.ply();
     const plies = this.keyPlies();
     const target = dir > 0 ? plies.find((p) => p > from) : [...plies].reverse().find((p) => p < from);
-    if (target !== undefined) this.go(target);
+    if (target !== undefined) this.goUser(target);
   }
 
   /** Probabilité de gain des Blancs pour la barre d'évaluation (dernière évaluation connue en exploration). */
@@ -498,7 +559,7 @@ export class ReviewComponent implements OnDestroy {
   }
 
   async run(): Promise<void> {
-    this.depth.set(this.settings.depth());
+    this.stopAutoplay();
     this.ctrl?.abort();
     this.stopExplore();
     const ctrl = (this.ctrl = new AbortController());
@@ -524,7 +585,8 @@ export class ReviewComponent implements OnDestroy {
           ]);
         }
         this.calib.set(calibration(this.depth()));
-        this.review.set(r);
+        await this.book.load();
+        this.review.set(this.markBook(r));
       }
     } catch (e) {
       if ((e as Error).name !== 'AbortError') this.error.set((e as Error).message || "L'analyse a échoué.");
@@ -533,8 +595,27 @@ export class ReviewComponent implements OnDestroy {
     }
   }
 
+  /** Coups joués dans la théorie (jusqu'à la dernière position nommée du livre) : classés « Théorique ». */
+  private markBook(r: GameReview): GameReview {
+    const o = this.book.ready() ? this.book.identify(r.fens) : null;
+    if (!o) return r;
+    const counts = { w: { ...r.counts.w }, b: { ...r.counts.b } };
+    const moves = r.moves.map((m, i) => {
+      if (i >= o.ply || !['best', 'excellent', 'good', 'great'].includes(m.cls)) return m;
+      counts[m.color][m.cls]--;
+      counts[m.color].book++;
+      return { ...m, cls: 'book' as MoveClass };
+    });
+    return { ...r, moves, counts };
+  }
+
   cancel(): void {
     this.ctrl?.abort();
+  }
+
+  goUser(target: number): void {
+    this.stopAutoplay();
+    this.go(target);
   }
 
   /** Va à un coup de la partie (quitte l'exploration s'il y en a une). */
@@ -552,8 +633,17 @@ export class ReviewComponent implements OnDestroy {
   }
 
   navBy(delta: number): void {
+    this.stopAutoplay();
+    this.step(delta);
+  }
+
+  private step(delta: number): void {
     const ex = this.explore();
     this.nav((ex ? ex.index : this.ply()) + delta);
+    if (delta === 1) {
+      const m = this.explore() ? this.exploredCurrent() : this.current();
+      if (m) this.sound.move(m.san);
+    }
   }
 
   /** Revient à la position de la partie d'où l'exploration est partie. */
@@ -574,6 +664,7 @@ export class ReviewComponent implements OnDestroy {
   onUserMove({ from, to, promotion }: { from: string; to: string; promotion?: string }): void {
     const review = this.review();
     if (!review || this.progress()) return;
+    this.stopAutoplay();
 
     const fenBefore = this.fen();
     let mv;
@@ -601,6 +692,7 @@ export class ReviewComponent implements OnDestroy {
     const moves = [...ex.moves.slice(0, ex.index), move];
     const evals = [...ex.evals.slice(0, ex.index + 1), null];
     this.explore.set({ ...ex, moves, evals, index: moves.length });
+    this.sound.move(move.san);
     void this.evaluateExplored(move, moves.length);
   }
 
@@ -635,9 +727,14 @@ export class ReviewComponent implements OnDestroy {
     else if (e.key === 'Home') this.nav(0);
     else if (e.key === 'End') this.nav(999);
     else if (e.key === 'Escape') this.resume();
+    else if (e.key === ' ' && tag !== 'BUTTON') {
+      e.preventDefault();
+      this.toggleAutoplay();
+    }
   }
 
   ngOnDestroy(): void {
+    this.stopAutoplay();
     this.ctrl?.abort();
     this.exploreCtrl?.abort();
   }
