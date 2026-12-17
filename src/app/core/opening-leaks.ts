@@ -109,3 +109,53 @@ export function groupLeaks(hits: (LeakHit | null)[], limit = 4): OpeningLeak[] {
     .sort((a, b) => b.n - a.n || a.score - b.score)
     .slice(0, limit);
 }
+
+export interface RepertoireLine { move: string; n: number; score: number }
+export interface Repertoire {
+  white: RepertoireLine[];
+  /** Réponses avec les Noirs, par premier coup blanc. */
+  black: { vs: string; n: number; replies: RepertoireLine[] }[];
+}
+
+/** Deux premiers coups d'une partie, lus directement dans le texte du PGN (sans rejouer la partie). */
+function firstTwo(pgn: string): [string, string] | null {
+  const body = pgn.replace(/\[[^\]]*\]/g, ' ').replace(/\{[^}]*\}/g, ' ').replace(/\([^)]*\)/g, ' ');
+  const m = body.match(/1\.\s*([^\s.]+)\s+(?:1\.{3}\s*)?([^\s.]+)/);
+  return m && !/^(1-0|0-1|1\/2-1\/2|\*)$/.test(m[2]) ? [m[1], m[2]] : null;
+}
+
+/** Répertoire réel du joueur sur ses parties chargées : premiers coups avec les Blancs, réponses avec les Noirs. */
+export function repertoireOf(games: ChessComGame[], username: string): Repertoire {
+  const me = username.toLowerCase();
+  const add = (map: Map<string, { n: number; pts: number }>, k: string, pts: number) => {
+    const e = map.get(k) ?? { n: 0, pts: 0 };
+    e.n++;
+    e.pts += pts;
+    map.set(k, e);
+  };
+  const white = new Map<string, { n: number; pts: number }>();
+  const black = new Map<string, Map<string, { n: number; pts: number }>>();
+  for (const g of games) {
+    const isWhite = g.white.username.toLowerCase() === me;
+    if (!isWhite && g.black.username.toLowerCase() !== me) continue;
+    const two = firstTwo(g.pgn);
+    if (!two) continue;
+    const o = outcomeFor(g, me);
+    const pts = o === 'win' ? 1 : o === 'draw' ? 0.5 : 0;
+    if (isWhite) add(white, two[0], pts);
+    else {
+      const m = black.get(two[0]) ?? new Map();
+      add(m, two[1], pts);
+      black.set(two[0], m);
+    }
+  }
+  const lines = (m: Map<string, { n: number; pts: number }>) =>
+    [...m.entries()].map(([move, e]) => ({ move, n: e.n, score: Math.round((e.pts / e.n) * 100) })).sort((a, b) => b.n - a.n);
+  return {
+    white: lines(white).slice(0, 4),
+    black: [...black.entries()]
+      .map(([vs, m]) => ({ vs, n: [...m.values()].reduce((a, e) => a + e.n, 0), replies: lines(m).slice(0, 3) }))
+      .sort((a, b) => b.n - a.n)
+      .slice(0, 3),
+  };
+}

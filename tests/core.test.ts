@@ -1,5 +1,5 @@
 import '@angular/compiler';
-import { groupLeaks } from '../src/app/core/opening-leaks';
+import { groupLeaks, repertoireOf } from '../src/app/core/opening-leaks';
 import { dueCount, isDue, reschedule } from '../src/app/core/srs';
 import { Injector } from '@angular/core';
 import { test } from 'node:test';
@@ -143,4 +143,15 @@ test('révision espacée : raté → tout de suite, réussi → 1 j puis 3 j, pu
   assert.equal(reschedule(r2, 'first', now + 4 * day), null);
   assert.deepEqual(reschedule(r2, 'retry', now), { id: 'a', box: 0, due: now + day });
   assert.equal(dueCount([failed, r1, {}], now), 2);
+});
+
+test('repertoireOf : premiers coups avec les Blancs et réponses avec les Noirs', () => {
+  const g = (white: boolean, moves: string, res: 'win' | 'loss') => ({
+    url: moves + white, pgn: `[Event "x"]\n\n1. ${moves} *`, rules: 'chess', time_class: 'blitz', time_control: '180', end_time: 1, rated: true,
+    white: { username: white ? 'Me' : 'x', rating: 1500, result: white === (res === 'win') ? 'win' : 'resigned' },
+    black: { username: white ? 'x' : 'Me', rating: 1500, result: white === (res === 'win') ? 'resigned' : 'win' },
+  }) as unknown as ChessComGame;
+  const rep = repertoireOf([g(true, 'e4 e5', 'win'), g(true, 'e4 c5', 'loss'), g(true, 'd4 d5', 'win'), g(false, 'e4 c5', 'win'), g(false, 'e4 e6', 'loss'), g(false, 'd4 Nf6', 'win')], 'me');
+  assert.deepEqual(rep.white, [{ move: 'e4', n: 2, score: 50 }, { move: 'd4', n: 1, score: 100 }]);
+  assert.deepEqual(rep.black.map((b) => [b.vs, b.n, b.replies.map((r) => r.move)]), [['e4', 2, ['c5', 'e6']], ['d4', 1, ['Nf6']]]);
 });

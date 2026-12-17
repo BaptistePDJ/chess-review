@@ -91,6 +91,7 @@ nommées en 149 familles, transformée en `src/assets/openings.json` par `script
   erreurs passées) ; tout coup du livre est accepté ; hors livre : coups attendus, réessayer ou montrer ; le moteur nuance les coups hors livre
   qui restent corrects. Points faibles mémorisés dans `localStorage`
 - Dans le bilan d'une partie : nom de l'ouverture reconnue et fin de la théorie
+- **Ton répertoire** : tes premiers coups avec les Blancs et tes réponses avec les Noirs (parties, score), sur tes parties chargées
 - **Tes sorties de théorie fréquentes** : sur tes parties chargées (sans analyse), les positions du livre où tu quittes
   le plus souvent la ligne principale (coup joué, nombre de fois, score, coup de la théorie) ; un toucher ouvre l'étude à cette position
 

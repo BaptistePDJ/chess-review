@@ -3,7 +3,7 @@ import { Chess } from 'chess.js';
 import { ideasOf } from '../../core/opening-ideas';
 import { BookNode, Family, OpeningBookService } from '../../core/opening-book.service';
 import { ChessComGame, MoveClass } from '../../core/models';
-import { OpeningLeak, groupLeaks, leakOf } from '../../core/opening-leaks';
+import { OpeningLeak, Repertoire, groupLeaks, leakOf, repertoireOf } from '../../core/opening-leaks';
 import { StatsService } from '../../core/stats.service';
 import { ReviewService } from '../../core/review.service';
 import { BoardComponent } from '../board/board.component';
@@ -85,6 +85,23 @@ function mainFrom(node: BookNode): string[] {
               </button>
             }
           </div>
+        </div>
+      }
+
+      @if (!query() && repertoire(); as rep) {
+        <div class="card rep">
+          <h3>Ton répertoire</h3>
+          <p class="muted" style="margin:0;font-size:.85rem">D'après tes parties chargées : nombre de parties et score.</p>
+          @if (rep.white.length) {
+            <div class="rep-row"><span class="k">Avec les Blancs</span>
+              <span class="moves">@for (l of rep.white; track l.move) { <span class="mv"><b>1. {{ l.move }}</b> {{ l.n }} p. · {{ l.score }}&nbsp;%</span> }</span>
+            </div>
+          }
+          @for (b of rep.black; track b.vs) {
+            <div class="rep-row"><span class="k">Contre 1. {{ b.vs }}</span>
+              <span class="moves">@for (l of b.replies; track l.move) { <span class="mv"><b>1… {{ l.move }}</b> {{ l.n }} p. · {{ l.score }}&nbsp;%</span> }</span>
+            </div>
+          }
         </div>
       }
 
@@ -284,6 +301,11 @@ function mainFrom(node: BookNode): string[] {
     .mine-list { display: flex; gap: .4rem; flex-wrap: wrap; }
     .mine-item { display: inline-flex; gap: .4rem; align-items: center; font-size: .85rem; }
     .leaks { display: grid; gap: .4rem; }
+    .rep { display: grid; gap: .45rem; }
+    .rep-row { display: grid; gap: .2rem; font-size: .85rem; }
+    .rep-row .k { color: var(--muted); font-size: .78rem; }
+    .moves { display: flex; flex-wrap: wrap; gap: .3rem; }
+    .mv { background: var(--panel-2); border-radius: 6px; padding: .15rem .45rem; white-space: nowrap; }
     .leak { display: grid; gap: .15rem; text-align: left; font-size: .85rem; justify-items: start; }
     .leak .played { color: var(--loss-ink); } .leak .main { color: var(--win-ink); }
     .mine-item small { color: var(--muted); }
@@ -423,6 +445,13 @@ export class OpeningsComponent implements OnDestroy {
   request = input<{ family: string; color: Side; n: number } | null>(null);
   games = input<ChessComGame[]>([]);
   username = input('');
+
+  /** Premiers coups réellement joués (Blancs) et réponses (Noirs), sur les parties chargées. */
+  repertoire = computed<Repertoire | null>(() => {
+    if (!this.username()) return null;
+    const rep = repertoireOf(this.games(), this.username());
+    return rep.white.length || rep.black.length ? rep : null;
+  });
 
   /** Écarts répétés par rapport au livre, calculés sur les parties chargées (sans analyse), par petits lots. */
   leaks = signal<OpeningLeak[]>([]);
