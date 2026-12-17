@@ -31,6 +31,7 @@ function openingOf(pgn: string): string {
         @for (o of outcomes; track o.key) {
           <button [class.on]="outcome() === o.key" [class]="o.key" (click)="outcome.set(outcome() === o.key ? '' : o.key)">{{ o.label }}</button>
         }
+        <button [class.on]="onlyNew()" (click)="onlyNew.set(!onlyNew())" title="Parties pas encore analysées">À analyser</button>
       </div>
     </div>
 
@@ -126,15 +127,19 @@ export class GameListComponent {
   });
 
   query = signal('');
+  onlyNew = signal(false);
 
   private filtered = computed(() => {
     const q = this.query().trim().toLowerCase();
+    this.version();
+    const done = this.onlyNew() ? this.reviews.analyzedIds() : null;
     return this.games().filter(
       (g) =>
         (!this.cadence() || g.time_class === this.cadence()) &&
         (!this.outcome() || outcomeFor(g, this.username()) === this.outcome()) &&
         (!q || g.white.username.toLowerCase().includes(q) || g.black.username.toLowerCase().includes(q) ||
-          openingOf(g.pgn).toLowerCase().includes(q)),
+          openingOf(g.pgn).toLowerCase().includes(q)) &&
+        (!done || !(done.has(g.url) || this.statsService.has(g.url, this.username()))),
     );
   });
 

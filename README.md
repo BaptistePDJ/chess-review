@@ -181,7 +181,7 @@ Cinq thèmes d'échiquier et sons de coups dans les réglages du bilan.
 
 - Les 120 dernières parties sont gardées sur le téléphone : affichage instantané au lancement, puis actualisation ;
   sans réseau, la liste enregistrée reste consultable (bandeau « Hors ligne » avec « Réessayer »)
-- Recherche par adversaire ou par ouverture, filtres par cadence et résultat
+- Recherche par adversaire ou par ouverture, filtres par cadence, résultat et « À analyser »
 - Raccourcis en tête de liste : reprendre le dernier bilan ouvert, exercices ratés à revoir
 
 ## Pistes suivantes
