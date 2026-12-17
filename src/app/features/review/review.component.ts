@@ -1,7 +1,7 @@
 import { Component, ElementRef, HostListener, OnDestroy, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { Chess } from 'chess.js';
 import {
-  ChessComGame, ExploredMove, ExploreState, GameReview, MOVE_LABELS, MOVE_LABELS_PLURAL, MoveClass, PositionEval, ReviewedMove,
+  ChessComGame, ExploredMove, ExploreState, GameReview, MOVE_LABELS, MOVE_LABELS_PLURAL, MoveClass, PositionEval, ReviewedMove, TrainingProblem,
 } from '../../core/models';
 import { EngineService } from '../../core/engine.service';
 import { SoundService } from '../../core/sound.service';
@@ -246,7 +246,13 @@ function formatEval(e: PositionEval | null | undefined): string {
 
           @if (keyMoments().length) {
             <div class="moments">
-              <span class="moments-t">Tes moments clés</span>
+              <span class="moments-t">Tes moments clés
+                @if (faultProblems().length) {
+                  <button class="small add-train" (click)="addToTraining()" [disabled]="addedToTraining()">
+                    {{ addedToTraining() ? '✓ Ajoutées à l’entraînement' : '＋ Ajouter mes fautes à l’entraînement (' + faultProblems().length + ')' }}
+                  </button>
+                }
+              </span>
               @for (k of keyMoments(); track k.ply) {
                 <button class="moment" [class.active]="k.ply === ply() && !explore()" (click)="goUser(k.ply)">
                   <i class="dot" [class]="k.cls"></i>{{ k.label }} <small>{{ k.drop }}</small>
@@ -308,6 +314,7 @@ function formatEval(e: PositionEval | null | undefined): string {
     </div>
   `,
   styles: [`
+    .add-train { margin-left: .5rem; font-size: .78rem; padding: .2rem .5rem; min-height: 0; }
     .summary .card, .story, .moments { animation: fade-up 260ms ease-out both; }
     .summary .card:nth-child(2) { animation-delay: 60ms; } .story { animation-delay: 120ms; } .moments { animation-delay: 160ms; }
     .coach .badge { animation: pop-in 160ms ease-out; }
@@ -705,6 +712,40 @@ export class ReviewComponent implements OnDestroy {
     return lines;
   });
 
+  /** Mes erreurs et gaffes de cette partie, sous forme d'exercices « retrouve le bon coup ». */
+  faultProblems = computed<TrainingProblem[]>(() => {
+    const r = this.review();
+    if (!r || !this.isPlayer() || this.refining()) return [];
+    const g = this.game();
+    const me = this.userColor();
+    const opponent = me === 'w' ? g.black.username : g.white.username;
+    return r.moves.flatMap((m, i) => {
+      if (m.color !== me || (m.cls !== 'mistake' && m.cls !== 'blunder') || !m.bestUci) return [];
+      const prev = r.moves[i - 1];
+      return [{
+        id: `${g.url}#${i + 1}`, gameUrl: g.url, gameEndTime: g.end_time, opponent, ply: i + 1, color: me,
+        fen: m.fenBefore, lastMove: prev ? [prev.from, prev.to] as [string, string] : null,
+        playedSan: m.san, playedUci: m.uci, cls: m.cls, bestUci: m.bestUci, bestSan: m.bestSan,
+        evalBefore: r.evals[i], evalAfterPlayed: r.evals[i + 1],
+      }];
+    });
+  });
+  addedToTraining = signal(false);
+
+  addToTraining(): void {
+    const key = `chess-review:training:missed:${this.username()}`;
+    try {
+      const list = JSON.parse(localStorage.getItem(key) ?? '[]') as TrainingProblem[];
+      const ids = new Set(list.map((p) => p.id));
+      const merged = [...list, ...this.faultProblems().filter((p) => !ids.has(p.id))].slice(-60);
+      localStorage.setItem(key, JSON.stringify(merged));
+      window.dispatchEvent(new Event('chess-review-missed'));
+      this.addedToTraining.set(true);
+    } catch {
+      this.error.set("Impossible d'enregistrer les exercices (stockage plein ?).");
+    }
+  }
+
   /** Les fautes les plus coûteuses du joueur (jusqu'à 5), dans l'ordre de la partie. */
   keyMoments = computed(() => {
     const moves = this.review()?.moves ?? [];
@@ -1067,6 +1108,7 @@ export class ReviewComponent implements OnDestroy {
     this.stopExplore();
     const ctrl = (this.ctrl = new AbortController());
     this.retry.set(null);
+    this.addedToTraining.set(false);
     this.deepCtrl?.abort();
     this.deep.set(null);
     const g = this.game();

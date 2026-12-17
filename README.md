@@ -163,6 +163,7 @@ Constats après comparaison avec chess.com :
 - 🔥 Série de jours d'entraînement et exercices réussis du jour (problèmes, problème du jour, « retrouve un meilleur coup »)
 - Petit carillon et vibration au verdict des exercices (désactivables avec les sons) ; lecture automatique stoppée
   quand l'appli passe en arrière-plan ; animations désactivées si le téléphone demande moins de mouvement
+- « ＋ Ajouter mes fautes à l'entraînement » : les erreurs et gaffes de la partie rejoignent « Revoir mes ratés »
 - « 🎯 Retrouve un meilleur coup » sur chacune de tes fautes : la position d'avant s'affiche, tu joues, le moteur juge
   (solution masquée jusqu'à ce que tu la demandes), puis « Erreur suivante »
 - Glisser le doigt à gauche / à droite sur le commentaire : coup suivant / précédent

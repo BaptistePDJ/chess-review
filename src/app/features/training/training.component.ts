@@ -1,4 +1,4 @@
-import { Component, OnDestroy, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { Component, HostListener, OnDestroy, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { SoundService } from '../../core/sound.service';
 import { StreakService } from '../../core/streak.service';
 import { Chess, Square } from 'chess.js';
@@ -507,6 +507,12 @@ export class TrainingComponent implements OnDestroy {
 
   private missedKey(): string {
     return `chess-review:training:missed:${this.username()}`;
+  }
+
+  /** Exercices ajoutés depuis un bilan de partie (même onglet : pas d'événement « storage »). */
+  @HostListener('window:chess-review-missed')
+  onMissedChanged(): void {
+    this.loadMissed();
   }
 
   private loadMissed(): void {
