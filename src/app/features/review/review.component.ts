@@ -155,6 +155,11 @@ function formatEval(e: PositionEval | null | undefined): string {
                   <span class="coach-eval">{{ evalLabel() }}</span>
                 </div>
                 @if (spent(); as t) { <p class="coach-time">⏱ {{ t }}</p> }
+                @if (bookExit(); as bx) {
+                  @if (bx.ply === ply() && bx.mainSan) {
+                    <p class="coach-line book-exit">📖 Sortie de la théorie : la ligne principale continuait par <b>{{ bx.mainSan }}</b>@if (bx.mainLabel) { ({{ bx.mainLabel }})}.</p>
+                  }
+                }
                 @if (canRetry()) { <button class="small try" (click)="startRetry()">🎯 Retrouve un meilleur coup</button> }
                 @for (l of coachLines(); track $index) { <p class="coach-line">{{ l }}</p> }
                 @if (bestLine(); as bl) {
@@ -316,6 +321,7 @@ function formatEval(e: PositionEval | null | undefined): string {
     </div>
   `,
   styles: [`
+    .book-exit { color: var(--book); }
     .cc { color: var(--muted); font-size: .75rem; }
     .add-train { margin-left: .5rem; font-size: .78rem; padding: .2rem .5rem; min-height: 0; }
     .summary .card, .story, .moments { animation: fade-up 260ms ease-out both; }
@@ -705,6 +711,11 @@ export class ReviewComponent implements OnDestroy {
       });
     }
 
+    const bx = this.bookExit();
+    if (bx?.byMe && bx.mainSan && bx.ply <= 30) {
+      lines.unshift({ text: `Sortie de la théorie au coup ${this.moveNumber(bx.ply)} ${bx.played} (la ligne principale : ${bx.mainSan}).`, tone: 'neutral', ply: bx.ply });
+    }
+
     const c = r.counts[me];
     if (!c.mistake && !c.blunder) {
       lines.push({ text: c.inaccuracy ? 'Aucune erreur grave, seulement quelques imprécisions : solide !' : 'Aucune erreur : partie très propre !', tone: 'good' });
@@ -713,6 +724,31 @@ export class ReviewComponent implements OnDestroy {
       lines.push({ text: `Et ${n} coup${n > 1 ? 's' : ''} remarquable${n > 1 ? 's' : ''} (!! ou !) à ton actif.`, tone: 'good' });
     }
     return lines;
+  });
+
+  /** Premier coup hors du livre d'ouvertures (en suivant l'arbre de la famille reconnue) et la suite principale de la théorie. */
+  bookExit = computed(() => {
+    const r = this.review();
+    if (!r || !this.book.ready()) return null;
+    const o = this.book.identify(r.fens);
+    if (!o) return null;
+    let node = this.book.nodeAt(o.entry.family, []);
+    let k = 0;
+    while (node && k < r.moves.length) {
+      const next = node.children.find((c) => c.uci === r.moves[k].uci);
+      if (!next) break;
+      node = next;
+      k++;
+    }
+    if (!node?.children.length || k >= r.moves.length || k < 2) return null;
+    const main = node.children[0];
+    return {
+      ply: k + 1,
+      played: r.moves[k].san,
+      mainSan: this.reviews.sanOf(r.fens[k], main.uci),
+      mainLabel: main.label,
+      byMe: this.isPlayer() && r.moves[k].color === this.userColor(),
+    };
   });
 
   /** Mes erreurs et gaffes de cette partie, sous forme d'exercices « retrouve le bon coup ». */
