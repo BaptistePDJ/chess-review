@@ -80,7 +80,8 @@ export class DailyPuzzleComponent implements OnDestroy {
   badge = signal<{ square: string; cls: MoveClass } | null>(null);
   private timer?: ReturnType<typeof setTimeout>;
 
-  orientation = computed<'white' | 'black'>(() => (this.startFen.split(' ')[1] === 'b' ? 'black' : 'white'));
+  // startFen et steps sont fixés juste avant puzzle.set() : lire puzzle() garde ces valeurs dérivées à jour.
+  orientation = computed<'white' | 'black'>(() => (this.puzzle() && this.startFen.split(' ')[1] === 'b' ? 'black' : 'white'));
   sideLabel = computed(() => (this.puzzle() && this.startFen.split(' ')[1] === 'b' ? 'les Noirs' : 'les Blancs'));
   dests = computed(() => {
     const d = new Map<string, string[]>();
@@ -97,7 +98,7 @@ export class DailyPuzzleComponent implements OnDestroy {
       default: return this.step() === 0 ? 'Trouve le meilleur coup.' : 'Bien ! Continue.';
     }
   });
-  solutionText = computed(() => this.steps.map((s) => s.san).join(' '));
+  solutionText = computed(() => (this.puzzle() ? this.steps.map((s) => s.san).join(' ') : ''));
 
   constructor() {
     effect(() => {
