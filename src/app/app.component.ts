@@ -87,7 +87,12 @@ type Tab = 'games' | 'training' | 'openings' | 'progress';
               </span>
             }
           </div>
-          <app-review [game]="g" [username]="reviewUser()" />
+          <!-- Écran de bilan (échiquier, moteur…) chargé à part : la liste s'affiche plus vite au lancement. -->
+          @defer (prefetch on idle) {
+            <app-review [game]="g" [username]="reviewUser()" />
+          } @loading (minimum 0ms) {
+            <div class="skeleton" aria-hidden="true"><span style="height: 18rem"></span></div>
+          }
         }
       </div>
 
