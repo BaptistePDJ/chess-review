@@ -1,5 +1,6 @@
 import { Component, HostListener, OnDestroy, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { keepAwake } from '../../core/wake-lock';
+import { PrefetchService } from '../../core/prefetch.service';
 import { isDue, reschedule } from '../../core/srs';
 import { SoundService } from '../../core/sound.service';
 import { StreakService } from '../../core/streak.service';
@@ -276,6 +277,7 @@ export class TrainingComponent implements OnDestroy {
 
   private sound = inject(SoundService);
   streakService = inject(StreakService);
+  private prefetch = inject(PrefetchService);
 
   constructor() {
     // Carillon / vibration selon le verdict.
@@ -328,6 +330,7 @@ export class TrainingComponent implements OnDestroy {
   // ---------- analyse ----------
   async startScan(): Promise<void> {
     this.reset();
+    this.prefetch.cancel(); // le moteur se consacre à la recherche d'exercices
     this.session = this.presets.find((p) => p.id === this.presetId()) ?? TRAINING_PRESETS[0];
     this.phase.set('scanning');
     const ctrl = (this.scanCtrl = new AbortController());

@@ -5,6 +5,7 @@ import { ReviewService } from '../../core/review.service';
 import { GameStat, PHASE_LABELS, Phase, StatsService } from '../../core/stats.service';
 import { RatingChartComponent } from './rating-chart.component';
 import { keepAwake } from '../../core/wake-lock';
+import { PrefetchService } from '../../core/prefetch.service';
 
 const CLASS_LABELS: Record<string, string> = { bullet: 'Bullet', blitz: 'Blitz', rapid: 'Rapide', daily: 'Par jour', classical: 'Classique' };
 const OUTCOME_LABELS = { win: 'Victoire', draw: 'Nulle', loss: 'Défaite' } as const;
@@ -250,6 +251,7 @@ export class ProgressComponent implements OnDestroy {
   private statsService = inject(StatsService);
   private reviews = inject(ReviewService);
   private book = inject(OpeningBookService);
+  private prefetch = inject(PrefetchService);
   private ctrl?: AbortController;
 
   readonly w = W;
@@ -441,6 +443,7 @@ export class ProgressComponent implements OnDestroy {
 
   async runBatch(n: number): Promise<void> {
     this.ctrl?.abort();
+    this.prefetch.cancel(); // la série reprend ces parties : pas deux analyses en parallèle
     const ctrl = (this.ctrl = new AbortController());
     const list = this.pending().slice(0, n);
     const user = this.username();
