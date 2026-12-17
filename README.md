@@ -12,6 +12,11 @@ npm start        # http://localhost:4200
 Si le postinstall ne trouve pas le build Stockfish, copie à la main un `*-single*.js` + son `.wasm`
 dans `src/assets/stockfish/` et crée `engine.json` : `{ "js": "nom-du-fichier.js" }`.
 
+## Tests
+
+`npm test` lance les tests unitaires de la logique d'échecs (classement des coups, précision, Elo estimé, import PGN,
+explications, phases et ouvertures) avec le testeur intégré de Node, sans navigateur ni moteur.
+
 ## Explorateur
 
 Une fois l'analyse terminée, joue un coup sur l'échiquier depuis n'importe quelle position : le mode exploration démarre.

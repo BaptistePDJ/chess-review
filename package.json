@@ -6,7 +6,8 @@
     "start": "ng serve",
     "build": "ng build",
     "android": "ng build && cap sync android",
-    "apk": "node scripts/build-apk.mjs"
+    "apk": "node scripts/build-apk.mjs",
+    "test": "node scripts/run-tests.mjs"
   },
   "private": true,
   "dependencies": {
