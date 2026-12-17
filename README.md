@@ -90,7 +90,7 @@ Limites : la base donne noms et coups, pas de statistiques de popularité ni de 
 
 ## Progrès (onglet « Progrès »)
 
-Chaque analyse terminée enregistre un résumé de la partie pour ton pseudo (`localStorage`, 300 parties max) :
+Chaque analyse terminée enregistre un résumé de la partie pour ton pseudo (`localStorage`, 300 parties max ; les analyses complètes des 100 dernières parties sont gardées en cache) :
 précision, gaffes, résultat, cadence, ouverture (famille du livre ou en-tête ECOUrl de chess.com), précision par phase
 (ouverture = 10 premiers coups de chaque camp, finale = 6 pièces ou moins hors rois et pions, milieu de jeu sinon ;
 moyenne des précisions par coup, formule Lichess).
@@ -165,5 +165,5 @@ Cinq thèmes d'échiquier et sons de coups dans les réglages du bilan.
 
 ## Pistes suivantes
 
-- Cache IndexedDB des analyses (au-delà de 40 parties)
+- Cache IndexedDB des analyses (au-delà de 100 parties)
 - Statistiques par ouverture plus fines (positions où tu sors de la théorie)
