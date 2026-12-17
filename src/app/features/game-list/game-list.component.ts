@@ -66,6 +66,7 @@ function openingOf(pgn: string): string {
     }
   `,
   styles: [`
+    .row { animation: fade-up 200ms ease-out both; }
     :host { display: grid; gap: .4rem; }
     .filters { display: grid; gap: .4rem; margin-bottom: .2rem; }
     .q { width: 100%; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: .5rem .7rem; }

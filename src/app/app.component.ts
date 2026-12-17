@@ -121,6 +121,7 @@ type Tab = 'games' | 'training' | 'openings' | 'progress';
     </main>
   `,
   styles: [`
+    .pane:not([hidden]) { animation: fade-up 180ms ease-out; }
     main { max-width: 1100px; margin: 0 auto; padding: 1.5rem 1rem 3rem; display: grid; gap: 1rem; }
     .top { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
     h1 { font-family: var(--serif); font-weight: 600; font-size: 1.8rem; margin: 0; display: flex; align-items: center; gap: .5rem; }

@@ -148,7 +148,8 @@ function formatEval(e: PositionEval | null | undefined): string {
             } @else {
               @if (current(); as m) {
                 <div class="coach-head">
-                  <span class="badge" [class]="m.cls">{{ labels[m.cls] }}</span>
+                  <!-- recréé à chaque coup pour rejouer la petite animation du badge -->
+                  @for (k of [ply()]; track k) { <span class="badge" [class]="m.cls">{{ labels[m.cls] }}</span> }
                   <strong>{{ moveNumber(ply()) }} {{ m.san }}</strong>
                   <span class="coach-eval">{{ evalLabel() }}</span>
                 </div>
@@ -305,6 +306,10 @@ function formatEval(e: PositionEval | null | undefined): string {
     </div>
   `,
   styles: [`
+    .summary .card, .story, .moments { animation: fade-up 260ms ease-out both; }
+    .summary .card:nth-child(2) { animation-delay: 60ms; } .story { animation-delay: 120ms; } .moments { animation-delay: 160ms; }
+    .coach .badge { animation: pop-in 160ms ease-out; }
+    .retry { animation: pop-in 180ms ease-out; }
     .retry { display: flex; flex-wrap: wrap; gap: .4rem .6rem; align-items: center; justify-content: space-between; padding: .5rem .6rem;
              border-radius: 6px; background: rgba(233, 196, 106, .12); border: 1px solid rgba(233, 196, 106, .35); font-size: .9rem; }
     .retry.solved { background: rgba(127, 176, 105, .15); border-color: var(--best); }
