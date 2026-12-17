@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, HostListener, inject, signal } from '@angular/core';
+import { Component, HostListener, computed, inject, signal } from '@angular/core';
 import { ChessComService } from './core/chesscom.service';
 import { EngineService } from './core/engine.service';
 import { BoardThemeService } from './core/board-theme.service';
@@ -67,7 +67,15 @@ type Tab = 'games' | 'training' | 'openings' | 'progress';
           }
         </div>
         @if (selected(); as g) {
-          <button class="back" (click)="back()">← Retour aux parties</button>
+          <div class="reviewbar">
+            <button class="back" (click)="back()">← Parties</button>
+            @if (neighbours(); as n) {
+              <span class="nav">
+                <button (click)="show(n.newer!)" [disabled]="!n.newer" title="Partie plus récente" aria-label="Partie plus récente">‹ Plus récente</button>
+                <button (click)="show(n.older!)" [disabled]="!n.older" title="Partie plus ancienne" aria-label="Partie plus ancienne">Plus ancienne ›</button>
+              </span>
+            }
+          </div>
           <app-review [game]="g" [username]="reviewUser()" />
         }
       </div>
@@ -139,7 +147,9 @@ type Tab = 'games' | 'training' | 'openings' | 'progress';
     .empty h2 { margin: 0; font-family: var(--serif); font-weight: 600; }
     .empty p { margin: 0; }
     .primary { background: var(--accent); border-color: var(--accent); color: #1c2530; font-weight: 600; }
-    .back { justify-self: start; }
+    .reviewbar { display: flex; justify-content: space-between; gap: .4rem; align-items: center; }
+    .reviewbar .nav { display: flex; gap: .3rem; }
+    .reviewbar .nav button { font-size: .85rem; padding: .4rem .6rem; }
     .muted { color: var(--muted); } .error { color: var(--blunder); }
     .offline { color: var(--inaccuracy, #f0c15c); font-size: .9rem; }
     .link { background: none; border: none; padding: 0 .2rem; min-height: 0; color: var(--accent); text-decoration: underline; cursor: pointer; font: inherit; }
@@ -201,7 +211,16 @@ export class AppComponent {
     this.show(e.game);
   }
 
-  private show(game: ChessComGame): void {
+  /** Parties voisines dans la liste chargée (pour passer de l'une à l'autre sans revenir à la liste). */
+  neighbours = computed(() => {
+    const g = this.selected();
+    const list = this.games();
+    const i = g ? list.findIndex((x) => x.url === g.url) : -1;
+    if (i < 0 || this.reviewUser() !== this.username()) return null;
+    return { newer: list[i - 1] ?? null, older: list[i + 1] ?? null };
+  });
+
+  show(game: ChessComGame): void {
     if (!this.selected()) {
       this.listScroll = window.scrollY;
       // Entrée d'historique : le bouton « retour » d'Android (ou du navigateur) ramène à la liste au lieu de quitter l'appli.
