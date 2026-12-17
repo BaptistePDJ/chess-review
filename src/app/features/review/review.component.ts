@@ -6,7 +6,7 @@ import {
 import { EngineService } from '../../core/engine.service';
 import { SoundService } from '../../core/sound.service';
 import { BOARD_THEMES, BoardThemeService } from '../../core/board-theme.service';
-import { StatsService } from '../../core/stats.service';
+import { PHASE_LABELS, Phase, StatsService, phaseOf } from '../../core/stats.service';
 import { explainAttempt, explainBest } from '../../core/explain';
 import { OpeningBookService } from '../../core/opening-book.service';
 import { Calibration, calibration, gameRating, recordCalibration } from '../../core/elo';
@@ -171,7 +171,7 @@ function formatEval(e: PositionEval | null | undefined): string {
         }
 
         @if (review(); as r) {
-          <app-eval-graph [points]="graph()" [current]="ply()" (select)="goUser($event)" />
+          <app-eval-graph [points]="graph()" [current]="ply()" [marks]="graphMarks()" (select)="goUser($event)" />
         }
       </section>
 
@@ -211,6 +211,17 @@ function formatEval(e: PositionEval | null | undefined): string {
           </div>
 
           <p class="hint">Elo estimé d'après la perte moyenne de centipions, comparée à celle attendue à ton niveau ({{ calibNote() }}). Indicatif : chess.com n'utilise pas la même méthode.</p>
+
+          @if (story().length) {
+            <ul class="story" aria-label="Résumé de ta partie">
+              @for (line of story(); track $index) {
+                <li [class]="line.tone">
+                  {{ line.text }}
+                  @if (line.ply) { <button class="link" (click)="goUser(line.ply)">Voir</button> }
+                </li>
+              }
+            </ul>
+          }
 
           @if (keyMoments().length) {
             <div class="moments">
@@ -274,6 +285,11 @@ function formatEval(e: PositionEval | null | undefined): string {
     </div>
   `,
   styles: [`
+    .story { list-style: none; margin: 0; padding: .6rem .8rem; display: grid; gap: .35rem; background: var(--panel); border-radius: 8px; font-size: .9rem; }
+    .story li { padding-left: 1rem; position: relative; line-height: 1.35; }
+    .story li::before { content: ''; position: absolute; left: 0; top: .45em; width: .45rem; height: .45rem; border-radius: 50%; background: var(--muted); }
+    .story li.good::before { background: var(--best); } .story li.bad::before { background: var(--mistake, #e58f2a); }
+    .story .link { background: none; border: none; padding: 0 .2rem; min-height: 0; color: var(--accent); text-decoration: underline; font: inherit; cursor: pointer; }
     .actions { flex-basis: 100%; display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: .4rem; }
     .actions > * { font-size: .9rem; text-align: center; }
     .ext { display: inline-flex; align-items: center; justify-content: center; padding: .5rem .9rem; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); color: inherit; text-decoration: none; }
@@ -441,6 +457,12 @@ export class ReviewComponent implements OnDestroy {
     const m = this.explore() ? this.exploredCurrent() : this.current();
     return m ? [m.from, m.to] : null;
   });
+  graphMarks = computed(() => {
+    const me = this.isPlayer() ? this.userColor() : null;
+    return (this.review()?.moves ?? [])
+      .map((m, i) => ({ ply: i + 1, cls: m.cls as string, mine: m.color === me }))
+      .filter((m) => ['blunder', 'mistake', 'brilliant', 'great'].includes(m.cls) || (m.mine && m.cls === 'inaccuracy'));
+  });
   graph = computed(() => this.review()?.evals.map((e) => winPct(e.cp)) ?? []);
   evalLabel = computed(() => {
     const ex = this.explore();
@@ -577,6 +599,75 @@ export class ReviewComponent implements OnDestroy {
   }
 
   /** Les fautes les plus coûteuses du joueur (jusqu'à 5), dans l'ordre de la partie. */
+  /** Le joueur fait-il partie de la partie (sinon pas de résumé personnalisé) ? */
+  private isPlayer = computed(() => {
+    const u = this.username();
+    const g = this.game();
+    return !!u && (g.white.username.toLowerCase() === u || g.black.username.toLowerCase() === u);
+  });
+
+  /** Résumé de la partie en quelques phrases : phases, tournant, occasion manquée. */
+  story = computed(() => {
+    const r = this.review();
+    if (!r || !this.isPlayer() || r.moves.length < 10) return [];
+    const me = this.userColor();
+    const g = this.graph();
+    const mine = (ply: number) => (me === 'w' ? g[ply] : 100 - g[ply]);
+    const lines: { text: string; tone: 'good' | 'bad' | 'neutral'; ply?: number }[] = [];
+    const acc = (loss: number) => Math.max(0, Math.min(100, 103.1668 * Math.exp(-0.04354 * loss * 100) - 3.1669));
+
+    // Phases : précision moyenne de mes coups dans chaque phase (au moins 3 coups).
+    const ph: Record<Phase, number[]> = { opening: [], middlegame: [], endgame: [] };
+    r.moves.forEach((m, i) => { if (m.color === me) ph[phaseOf(m.fenBefore, i)].push(acc(m.loss)); });
+    const phases = (Object.keys(ph) as Phase[])
+      .filter((k) => ph[k].length >= 3)
+      .map((k) => ({ k, a: ph[k].reduce((x, y) => x + y, 0) / ph[k].length }));
+    if (phases.length >= 2) {
+      const best = phases.reduce((a, b) => (b.a > a.a ? b : a));
+      const worst = phases.reduce((a, b) => (b.a < a.a ? b : a));
+      if (best.a - worst.a >= 8) {
+        lines.push({ text: `${PHASE_LABELS[best.k]} réussie (${best.a.toFixed(0)} %), ${PHASE_LABELS[worst.k].toLowerCase()} plus difficile (${worst.a.toFixed(0)} %).`, tone: 'neutral' });
+      } else {
+        lines.push({ text: `Niveau régulier sur toute la partie (de ${worst.a.toFixed(0)} à ${best.a.toFixed(0)} % selon la phase).`, tone: 'neutral' });
+      }
+    }
+
+    // Tournant : ma faute qui a le plus fait chuter mes chances.
+    let turn = -1;
+    r.moves.forEach((m, i) => {
+      if (m.color === me && (m.cls === 'mistake' || m.cls === 'blunder') && (turn < 0 || m.loss > r.moves[turn].loss)) turn = i;
+    });
+    if (turn >= 0) {
+      const ply = turn + 1;
+      const m = r.moves[turn];
+      lines.push({
+        text: `Tournant : ${this.moveNumber(ply)} ${m.san} a fait passer tes chances de ${mine(turn).toFixed(0)} % à ${mine(ply).toFixed(0)} %` +
+          (m.bestSan ? ` (${m.bestSan} était meilleur).` : '.'),
+        tone: 'bad', ply,
+      });
+    }
+
+    // Occasion manquée : l'adversaire gaffe, je ne punis pas.
+    const missed = r.moves.findIndex((m, i) =>
+      m.color === me && i > 0 && i !== turn && m.loss >= 0.15 && ['mistake', 'blunder'].includes(r.moves[i - 1].cls) && mine(i) >= 60);
+    if (missed >= 0) {
+      const m = r.moves[missed];
+      lines.push({
+        text: `Occasion manquée : après ${r.moves[missed - 1].san}, ${m.bestSan || 'un autre coup'} te donnait ${mine(missed).toFixed(0)} % de chances ; ${m.san} les a ramenées à ${mine(missed + 1).toFixed(0)} %.`,
+        tone: 'bad', ply: missed + 1,
+      });
+    }
+
+    const c = r.counts[me];
+    if (!c.mistake && !c.blunder) {
+      lines.push({ text: c.inaccuracy ? 'Aucune erreur grave, seulement quelques imprécisions : solide !' : 'Aucune erreur : partie très propre !', tone: 'good' });
+    } else if ((c.brilliant ?? 0) + (c.great ?? 0) > 0) {
+      const n = (c.brilliant ?? 0) + (c.great ?? 0);
+      lines.push({ text: `Et ${n} coup${n > 1 ? 's' : ''} remarquable${n > 1 ? 's' : ''} (!! ou !) à ton actif.`, tone: 'good' });
+    }
+    return lines;
+  });
+
   keyMoments = computed(() => {
     const moves = this.review()?.moves ?? [];
     const me = this.userColor();
