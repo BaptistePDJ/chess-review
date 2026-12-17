@@ -2,6 +2,7 @@ import '@angular/compiler';
 import { groupLeaks, repertoireOf } from '../src/app/core/opening-leaks';
 import { dueCount, isDue, reschedule } from '../src/app/core/srs';
 import { etaLabel } from '../src/app/core/eta';
+import { EvalStore } from '../src/app/core/eval-store';
 import { Injector } from '@angular/core';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -15,7 +16,7 @@ import { ReviewService, winPct } from '../src/app/core/review.service';
 import { openingFromPgn, phaseOf } from '../src/app/core/stats.service';
 
 const ev = (cp: number, bestMove = '', secondCp: number | null = null): PositionEval => ({ cp, mate: null, bestMove, secondCp });
-const reviews = Injector.create({ providers: [{ provide: EngineService, useValue: {} }, ReviewService] }).get(ReviewService);
+const reviews = Injector.create({ providers: [{ provide: EngineService, useValue: {} }, EvalStore, ReviewService] }).get(ReviewService);
 const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 
 test('winPct : 50 % à égalité, symétrique, borné', () => {

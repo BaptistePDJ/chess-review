@@ -105,7 +105,7 @@ Limites : la base donne noms et coups, pas de statistiques de popularité ni de 
 
 ## Progrès (onglet « Progrès »)
 
-Chaque analyse terminée enregistre un résumé de la partie pour ton pseudo (`localStorage`, 300 parties max ; les analyses complètes des 100 dernières parties sont gardées en cache) :
+Chaque analyse terminée enregistre un résumé de la partie pour ton pseudo (`localStorage`, 2000 parties max ; les analyses complètes sont gardées en cache, jusqu'à 5000 parties) :
 précision, gaffes, résultat, cadence, ouverture (famille du livre ou en-tête ECOUrl de chess.com), précision par phase
 (ouverture = 10 premiers coups de chaque camp, finale = 6 pièces ou moins hors rois et pions, milieu de jeu sinon ;
 moyenne des précisions par coup, formule Lichess).
@@ -155,8 +155,8 @@ Constats après comparaison avec chess.com :
   (barre « analyse précise » discrète) ; on peut déjà naviguer et explorer pendant ce temps
 - L'exploration d'une variante passe devant les analyses en attente
 - Chaque recherche est plafonnée en temps (2,5 s ; 4 s à partir de la profondeur 14) pour éviter les positions pathologiques
-- Évaluations de chaque partie mises en cache dans `localStorage` (100 analyses max, les plus anciennes libérées si le
-  stockage est plein) : rouvrir une partie est instantané
+- Évaluations de chaque partie mises en cache dans IndexedDB (jusqu'à 5000 analyses, les moins récemment ouvertes
+  libérées au-delà ; l'ancien cache `localStorage` est repris automatiquement) : rouvrir une partie est instantané
 - Moteur préchauffé au lancement ; un moteur qui ne répond plus est remplacé automatiquement
 - Démarrage : sans zone.js (détection des changements par signaux) et écran de bilan chargé à la demande :
   code initial 406 → 277 ko (118 → 80 ko compressés)
@@ -217,6 +217,5 @@ Cinq thèmes d'échiquier et sons de coups dans les réglages du bilan.
 
 ## Pistes suivantes
 
-- Cache IndexedDB des analyses (au-delà de 100 parties)
 - Notifications Android quand une partie récente est pré-analysée
 - Synchronisation de la sauvegarde entre plusieurs appareils

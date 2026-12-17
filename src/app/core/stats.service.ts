@@ -32,7 +32,7 @@ export interface GameStat {
 }
 
 const KEY = 'chess-review:stats:v1';
-const MAX = 300;
+const MAX = 2000;
 
 /** Précision d'un coup à partir de la perte d'espérance de gain (0–1), formule Lichess. */
 const moveAccuracy = (loss: number) => Math.max(0, Math.min(100, 103.1668 * Math.exp(-0.04354 * loss * 100) - 3.1669));

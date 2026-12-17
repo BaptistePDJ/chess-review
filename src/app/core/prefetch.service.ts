@@ -26,6 +26,7 @@ export class PrefetchService {
   private book = inject(OpeningBookService);
   private ctrl?: AbortController;
   private timer?: ReturnType<typeof setTimeout>;
+  private gen = 0;
 
   enabled = signal(this.read());
   /** Partie en cours de pré-analyse (URL). */
@@ -42,9 +43,12 @@ export class PrefetchService {
   }
 
   /** Lance (après un court délai) la pré-analyse des parties récentes qui ne sont pas déjà en cache. */
-  schedule(games: ChessComGame[], username: string, onDone: () => void, delay = 2500): void {
+  async schedule(games: ChessComGame[], username: string, onDone: () => void, delay = 2500): Promise<void> {
     this.cancel();
     if (!this.enabled()) return;
+    const gen = ++this.gen;
+    await this.reviews.cacheReady();
+    if (gen !== this.gen) return; // annulée ou replanifiée entre-temps
     const depth = readDepth();
     const since = Date.now() - 48 * 3600_000;
     const todo = games
@@ -75,6 +79,7 @@ export class PrefetchService {
   }
 
   cancel(): void {
+    this.gen++;
     clearTimeout(this.timer);
     this.ctrl?.abort();
     this.ctrl = undefined;

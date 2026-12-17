@@ -2,6 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { Chess } from 'chess.js';
 import { gameAccuracy } from './accuracy';
 import { EngineService, EvalOptions } from './engine.service';
+import { EvalStore } from './eval-store';
 import { GameReview, MoveClass, PositionEval, ReviewedMove, Side } from './models';
 
 /** Probabilité de gain (0–100) pour les Blancs à partir des centipions (formule Lichess). */
@@ -31,6 +32,7 @@ const PIECE_VALUE: Record<string, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0
 @Injectable({ providedIn: 'root' })
 export class ReviewService {
   private engine = inject(EngineService);
+  private store = inject(EvalStore);
   private cache = new Map<string, PositionEval>();
 
   async analyze(
@@ -46,7 +48,7 @@ export class ReviewService {
     const fens = [history[0]?.before ?? chess.fen(), ...history.map((m) => m.after)];
 
     const total = fens.length;
-    const cached = cacheKey ? this.loadEvals(cacheKey, depth, total) : null;
+    const cached = cacheKey ? await this.loadEvals(cacheKey, depth, total) : null;
     let evals: PositionEval[];
     if (cached) {
       evals = cached;
@@ -152,70 +154,52 @@ export class ReviewService {
     return out;
   }
 
-  // --- cache persistant des évaluations d'une partie (rouvrir une partie est alors instantané) ---
+  // --- cache persistant des évaluations d'une partie (IndexedDB : rouvrir une partie est alors instantané) ---
   private evalsKey(id: string, depth: number): string {
-    return `chess-review:evals:v3:${depth}:${id}`;
+    return `v3:${depth}:${id}`;
   }
 
   /** Vrai si l'analyse de cette partie à cette profondeur est en cache. */
   hasCached(id: string, depth: number): boolean {
-    try {
-      return localStorage.getItem(this.evalsKey(id, depth)) !== null;
-    } catch {
-      return false;
-    }
+    return this.store.has(this.evalsKey(id, depth));
   }
 
-  /** Place occupée par les données de l'appli et par le cache des analyses (octets, UTF-16 : 2 par caractère). */
+  /** Place occupée par les données de l'appli et par le cache des analyses (octets). */
   storageUsage(): { total: number; evals: number; evalGames: number } {
+    this.store.version();
     let total = 0;
-    let evals = 0;
-    let evalGames = 0;
     try {
       for (let i = 0; i < localStorage.length; i++) {
         const k = localStorage.key(i);
-        if (!k?.startsWith('chess-review:')) continue;
-        const size = (k.length + (localStorage.getItem(k)?.length ?? 0)) * 2;
-        total += size;
-        if (k.startsWith('chess-review:evals:')) {
-          evals += size;
-          if (k !== 'chess-review:evals:index') evalGames++;
-        }
+        if (k?.startsWith('chess-review:')) total += (k.length + (localStorage.getItem(k)?.length ?? 0)) * 2;
       }
     } catch {
       /* stockage indisponible */
     }
-    return { total, evals, evalGames };
+    const u = this.store.usage();
+    return { total: total + u.bytes, evals: u.bytes, evalGames: u.games };
   }
 
   /** Vide le cache des analyses (elles seront refaites à l'ouverture ; statistiques et exercices sont gardés). */
-  clearEvalCache(): void {
-    try {
-      const keys: string[] = [];
-      for (let i = 0; i < localStorage.length; i++) {
-        const k = localStorage.key(i);
-        if (k?.startsWith('chess-review:evals:')) keys.push(k);
-      }
-      for (const k of keys) localStorage.removeItem(k);
-    } catch {
-      /* stockage indisponible */
-    }
+  async clearEvalCache(): Promise<void> {
     this.cache.clear();
+    await this.store.clear();
   }
 
-  /** Identifiants (URL) des parties dont une analyse est en cache. */
+  /** Identifiants (URL) des parties dont une analyse est en cache (réactif : se met à jour au chargement du cache). */
   analyzedIds(): Set<string> {
-    try {
-      const index = JSON.parse(localStorage.getItem('chess-review:evals:index') ?? '[]') as string[];
-      return new Set(index.map((k) => k.split(':').slice(4).join(':')));
-    } catch {
-      return new Set();
-    }
+    this.store.version();
+    return new Set(this.store.keys().map((k) => k.split(':').slice(2).join(':')));
   }
 
-  private loadEvals(id: string, depth: number, expected: number): PositionEval[] | null {
+  /** Attend que le cache des analyses soit chargé (au démarrage). */
+  cacheReady(): Promise<void> {
+    return this.store.ready;
+  }
+
+  private async loadEvals(id: string, depth: number, expected: number): Promise<PositionEval[] | null> {
     try {
-      const raw = localStorage.getItem(this.evalsKey(id, depth));
+      const raw = await this.store.get(this.evalsKey(id, depth));
       const list = raw ? (JSON.parse(raw) as PositionEval[]) : null;
       return list && list.length === expected ? list : null;
     } catch {
@@ -224,36 +208,10 @@ export class ReviewService {
   }
 
   private saveEvals(id: string, depth: number, evals: PositionEval[]): void {
-    const key = this.evalsKey(id, depth);
-    const indexKey = 'chess-review:evals:index';
     const compact = JSON.stringify(evals.map((e) => ({
       cp: e.cp, mate: e.mate, bestMove: e.bestMove, depth: e.depth, secondCp: e.secondCp ?? null, pv: e.pv?.slice(0, 8),
     })));
-    let index: string[];
-    try {
-      index = (JSON.parse(localStorage.getItem(indexKey) ?? '[]') as string[]).filter((k) => k !== key);
-    } catch {
-      index = [];
-    }
-    // Les 100 analyses les plus récentes ; si le stockage est plein, on libère les plus anciennes et on réessaie.
-    index.push(key);
-    for (let attempt = 0; attempt < 30; attempt++) {
-      try {
-        localStorage.setItem(key, compact);
-        while (index.length > 100) localStorage.removeItem(index.shift()!);
-        localStorage.setItem(indexKey, JSON.stringify(index));
-        return;
-      } catch {
-        const oldest = index.shift();
-        if (!oldest || oldest === key) {
-          // Rien d'autre à libérer : pas de cache pour cette partie.
-          localStorage.removeItem(key);
-          try { localStorage.setItem(indexKey, JSON.stringify(index)); } catch { /* tant pis */ }
-          return;
-        }
-        localStorage.removeItem(oldest);
-      }
-    }
+    void this.store.put(this.evalsKey(id, depth), compact);
   }
 
   /** Évalue une position (mat, nulle et cache gérés ici). Utilisé par l'analyse et l'exploration. */

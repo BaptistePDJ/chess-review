@@ -1358,6 +1358,8 @@ export class ReviewComponent implements OnDestroy {
     try {
       this.calib.set(calibration(depth));
       const bookReady = this.book.load();
+      await this.reviews.cacheReady();
+      if (ctrl.signal.aborted) return;
       // Aperçu immédiat : passe rapide (profondeur 10, ≈ 10× plus rapide) affichée pendant que l'analyse complète tourne.
       if (depth > QUICK_DEPTH && !this.reviews.hasCached(g.url, depth)) {
         const quick = await this.reviews.analyze(g.pgn, QUICK_DEPTH, (done, total) => this.progress.set({ done, total }), ctrl.signal);

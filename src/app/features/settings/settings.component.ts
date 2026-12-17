@@ -1,4 +1,4 @@
-import { Component, ElementRef, HostListener, inject, output, signal, viewChild } from '@angular/core';
+import { Component, ElementRef, HostListener, computed, inject, output, signal, viewChild } from '@angular/core';
 import { BOARD_THEMES, BoardThemeService, UiTheme, UiThemeService } from '../../core/board-theme.service';
 import { EngineService } from '../../core/engine.service';
 import { PrefetchService } from '../../core/prefetch.service';
@@ -110,7 +110,7 @@ export class SettingsComponent {
   ];
   depth = readDepth();
   private reviews = inject(ReviewService);
-  usage = signal(this.reviews.storageUsage());
+  usage = computed(() => this.reviews.storageUsage());
   confirmClear = signal(false);
 
   mb(bytes: number): string {
@@ -123,9 +123,8 @@ export class SettingsComponent {
       this.confirmClear.set(true);
       return;
     }
-    this.reviews.clearEvalCache();
+    void this.reviews.clearEvalCache();
     this.confirmClear.set(false);
-    this.usage.set(this.reviews.storageUsage());
   }
   private panel = viewChild<ElementRef<HTMLElement>>('panel');
 
