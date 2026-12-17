@@ -1,6 +1,7 @@
 import { Component, computed, inject, input, output, signal } from '@angular/core';
 import { ChessComGame, outcomeFor } from '../../core/models';
 import { ReviewService } from '../../core/review.service';
+import { StatsService } from '../../core/stats.service';
 
 type Outcome = 'win' | 'draw' | 'loss';
 const CLASS_LABELS: Record<string, string> = { bullet: 'Bullet', blitz: 'Blitz', rapid: 'Rapide', daily: 'Par jour', classical: 'Classique' };
@@ -47,7 +48,8 @@ function openingOf(pgn: string): string {
         </span>
         <span class="meta">
           <span>{{ g.cadence }} · {{ g.date }}</span>
-          @if (g.analyzed) { <span class="tag">Analysée</span> }
+          @if (g.myAcc) { <span class="tag" title="Ta précision (analyse de l'appli)">{{ g.myAcc }} %</span> }
+          @else if (g.analyzed) { <span class="tag">Analysée</span> }
           @else if (g.accuracy) { <span class="tag dim" title="Précision calculée par chess.com">{{ g.accuracy }} %</span> }
         </span>
       </button>
@@ -101,6 +103,7 @@ export class GameListComponent {
   more = output<void>();
 
   private reviews = inject(ReviewService);
+  private statsService = inject(StatsService);
 
   cadence = signal('');
   outcome = signal<Outcome | ''>('');
@@ -131,6 +134,7 @@ export class GameListComponent {
   rows = computed(() => {
     this.version();
     const analyzed = this.reviews.analyzedIds();
+    const mine = new Map(this.statsService.all().filter((s) => s.user === this.username()).map((s) => [s.id, s.accuracy]));
     return this.filtered().map((game) => {
       const white = game.white.username.toLowerCase() === this.username();
       const me = white ? game.white : game.black;
@@ -145,6 +149,7 @@ export class GameListComponent {
         cadence: CLASS_LABELS[game.time_class] ?? game.time_class,
         opening: openingOf(game.pgn),
         analyzed: analyzed.has(game.url),
+        myAcc: mine.has(game.url) ? mine.get(game.url)!.toFixed(0) : '',
         accuracy: acc != null ? acc.toFixed(0) : '',
         date: new Date(game.end_time * 1000).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }),
       };
