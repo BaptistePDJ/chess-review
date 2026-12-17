@@ -531,6 +531,7 @@ export class TrainingComponent implements OnDestroy {
     this.missed.set(list);
     try {
       localStorage.setItem(this.missedKey(), JSON.stringify(list));
+      window.dispatchEvent(new Event('chess-review-missed'));
     } catch {
       /* stockage plein : liste non persistée */
     }

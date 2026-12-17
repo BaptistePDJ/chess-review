@@ -39,7 +39,7 @@ type Tab = 'games' | 'training' | 'openings' | 'progress';
 
       <nav class="tabs" aria-label="Sections">
         <button [class.on]="tab() === 'games'" (click)="setTab('games')">Parties</button>
-        <button [class.on]="tab() === 'training'" (click)="setTab('training')">Entraînement</button>
+        <button [class.on]="tab() === 'training'" (click)="setTab('training')">Entraînement@if (missedCount()) {<span class="badge-n" [attr.aria-label]="missedCount() + ' exercices à revoir'">{{ missedCount() }}</span>}</button>
         <button [class.on]="tab() === 'openings'" (click)="setTab('openings')">Ouvertures</button>
         <button [class.on]="tab() === 'progress'" (click)="setTab('progress')">Progrès</button>
       </nav>
@@ -179,6 +179,7 @@ type Tab = 'games' | 'training' | 'openings' | 'progress';
     .offline { color: var(--inaccuracy, #f0c15c); font-size: .9rem; }
     .link { background: none; border: none; padding: 0 .2rem; min-height: 0; color: var(--accent-ink); text-decoration: underline; cursor: pointer; font: inherit; }
     .h2h { margin: 0 0 .5rem; font-size: .85rem; color: var(--muted); } .h2h .w { color: var(--best); } .h2h .l { color: var(--blunder); } .h2h small { margin-left: .3rem; }
+    .badge-n { display: inline-block; margin-left: .25rem; min-width: 1.1rem; padding: 0 .25rem; border-radius: 999px; background: var(--blunder); color: #fff; font-size: .7rem; line-height: 1.1rem; font-weight: 700; vertical-align: .1em; }
     .sync { margin: 0; font-size: .82rem; color: var(--muted); }
     @media (max-width: 600px) {
       main { padding: .8rem .7rem 2rem; gap: .8rem; }
@@ -242,9 +243,16 @@ export class AppComponent {
     const url = this.lastGame();
     return url && !this.selected() ? (this.games().find((g) => g.url === url) ?? null) : null;
   });
+  private missedVersion = signal(0);
+  @HostListener('window:chess-review-missed')
+  onMissedChanged(): void {
+    this.missedVersion.update((v) => v + 1);
+  }
+
   missedCount = computed(() => {
     this.selected(); // relu au retour d'un bilan ou d'un changement d'onglet
     this.tab();
+    this.missedVersion();
     const u = this.username();
     if (!u) return 0;
     try {
