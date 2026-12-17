@@ -2,6 +2,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Component, HostListener, inject, signal } from '@angular/core';
 import { ChessComService } from './core/chesscom.service';
 import { EngineService } from './core/engine.service';
+import { BoardThemeService } from './core/board-theme.service';
 import { ChessComGame } from './core/models';
 import { GameListComponent } from './features/game-list/game-list.component';
 import { OpeningsComponent } from './features/openings/openings.component';
@@ -150,6 +151,8 @@ type Tab = 'games' | 'training' | 'openings' | 'progress';
 export class AppComponent {
   private chesscom = inject(ChessComService);
   private engine = inject(EngineService);
+  /** Applique le thème d'échiquier mémorisé dès le lancement. */
+  private boardTheme = inject(BoardThemeService);
 
   username = signal('');
   games = signal<ChessComGame[]>([]);

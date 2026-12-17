@@ -5,6 +5,7 @@ import {
 } from '../../core/models';
 import { EngineService } from '../../core/engine.service';
 import { SoundService } from '../../core/sound.service';
+import { BOARD_THEMES, BoardThemeService } from '../../core/board-theme.service';
 import { StatsService } from '../../core/stats.service';
 import { explainAttempt, explainBest } from '../../core/explain';
 import { OpeningBookService } from '../../core/opening-book.service';
@@ -231,6 +232,11 @@ function formatEval(e: PositionEval | null | undefined): string {
               @for (n of workerChoices; track n) { <option [value]="n">{{ n }}</option> }
             </select>
           </label>
+          <label>Échiquier
+            <select [value]="boardTheme.theme()" (change)="boardTheme.set($any($event.target).value)">
+              @for (t of boardThemes; track t.id) { <option [value]="t.id">{{ t.label }}</option> }
+            </select>
+          </label>
           <button class="toggle" [class.on]="sound.enabled()" (click)="sound.toggle()" [attr.aria-pressed]="sound.enabled()">
             {{ sound.enabled() ? '🔊 Sons' : '🔇 Sons' }}
           </button>
@@ -330,6 +336,8 @@ export class ReviewComponent implements OnDestroy {
   }
 
   readonly sound = inject(SoundService);
+  readonly boardTheme = inject(BoardThemeService);
+  readonly boardThemes = BOARD_THEMES;
   private stats = inject(StatsService);
   depth = signal(readDepth());
   autoplay = signal(false);
