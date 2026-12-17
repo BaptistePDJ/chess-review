@@ -1,5 +1,6 @@
 import { Component, OnDestroy, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { SoundService } from '../../core/sound.service';
+import { StreakService } from '../../core/streak.service';
 import { Chess, Square } from 'chess.js';
 import { explainAttempt, explainBest, pieceName } from '../../core/explain';
 import { MOVE_LABELS, MoveClass, TrainingProblem } from '../../core/models';
@@ -37,6 +38,12 @@ function shuffle<T>(a: T[]): T[] {
   template: `
     @if (phase() === 'idle') {
       <div class="card intro">
+        @if (streakService.streak() || streakService.today()) {
+          <p class="streak" role="status">
+            🔥 <b>{{ streakService.streak() }}</b> jour{{ streakService.streak() > 1 ? 's' : '' }} d'affilée
+            · {{ streakService.today() }} exercice{{ streakService.today() > 1 ? 's' : '' }} réussi{{ streakService.today() > 1 ? 's' : '' }} aujourd'hui
+          </p>
+        }
         <h2>Travaille tes erreurs</h2>
         <p>
           On analyse tes dernières défaites, on repère tes erreurs et tes gaffes, puis tu retrouves le meilleur coup
@@ -163,6 +170,7 @@ function shuffle<T>(a: T[]): T[] {
     }
   `,
   styles: [`
+    .streak { margin: 0 0 .4rem; font-size: .9rem; color: var(--muted); } .streak b { color: var(--accent-ink); font-size: 1.05rem; }
     :host { display: block; }
     app-daily-puzzle { display: block; margin-top: 1rem; }
     .card { background: var(--panel); border-radius: 8px; padding: 1rem; display: grid; gap: .7rem; align-content: start; }
@@ -259,12 +267,16 @@ export class TrainingComponent implements OnDestroy {
   });
 
   private sound = inject(SoundService);
+  streakService = inject(StreakService);
 
   constructor() {
     // Carillon / vibration selon le verdict.
     effect(() => {
       const st = this.status();
-      if (st === 'right' || st === 'alt') untracked(() => this.sound.feedback(true));
+      if (st === 'right' || st === 'alt') untracked(() => {
+        this.sound.feedback(true);
+        this.streakService.solved();
+      });
       else if (st === 'wrong') untracked(() => this.sound.feedback(false));
     });
     // Nouveau pseudo : on repart de zéro.

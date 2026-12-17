@@ -5,6 +5,7 @@ import {
 } from '../../core/models';
 import { EngineService } from '../../core/engine.service';
 import { SoundService } from '../../core/sound.service';
+import { StreakService } from '../../core/streak.service';
 import { BOARD_THEMES, BoardThemeService } from '../../core/board-theme.service';
 import { PHASE_LABELS, Phase, StatsService, phaseOf } from '../../core/stats.service';
 import { explainAttempt, explainBest } from '../../core/explain';
@@ -417,6 +418,7 @@ export class ReviewComponent implements OnDestroy {
   }
 
   readonly sound = inject(SoundService);
+  private streakService = inject(StreakService);
   readonly boardTheme = inject(BoardThemeService);
   readonly boardThemes = BOARD_THEMES;
   private stats = inject(StatsService);
@@ -1010,7 +1012,10 @@ export class ReviewComponent implements OnDestroy {
       const key = rs ? `${this.retry()?.ply}:${st}:${rs.played}` : '';
       if (key === lastVerdict) return;
       lastVerdict = key;
-      if (st === 'solved') untracked(() => this.sound.feedback(true));
+      if (st === 'solved') untracked(() => {
+        this.sound.feedback(true);
+        this.streakService.solved();
+      });
       else if (st === 'wrong') untracked(() => this.sound.feedback(false));
     });
     // Relance l'analyse quand la partie change.

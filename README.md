@@ -155,6 +155,7 @@ Constats après comparaison avec chess.com :
 - Résumé en clair de ta partie : phase réussie / difficile, **tournant** (ta faute la plus coûteuse, avec tes chances avant
   et après), **occasion manquée** (gaffe adverse non punie) ; courbe d'évaluation annotée (fautes et grands coups),
   qu'on parcourt en glissant le doigt
+- 🔥 Série de jours d'entraînement et exercices réussis du jour (problèmes, problème du jour, « retrouve un meilleur coup »)
 - Petit carillon et vibration au verdict des exercices (désactivables avec les sons) ; lecture automatique stoppée
   quand l'appli passe en arrière-plan ; animations désactivées si le téléphone demande moins de mouvement
 - « 🎯 Retrouve un meilleur coup » sur chacune de tes fautes : la position d'avant s'affiche, tu joues, le moteur juge

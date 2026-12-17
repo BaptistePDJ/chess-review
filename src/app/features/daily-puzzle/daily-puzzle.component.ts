@@ -4,6 +4,7 @@ import { Chess } from 'chess.js';
 import { firstValueFrom } from 'rxjs';
 import { MoveClass } from '../../core/models';
 import { SoundService } from '../../core/sound.service';
+import { StreakService } from '../../core/streak.service';
 import { BoardComponent } from '../board/board.component';
 
 interface PuzzleApi {
@@ -66,6 +67,7 @@ interface Step {
 export class DailyPuzzleComponent implements OnDestroy {
   private http = inject(HttpClient);
   private sound = inject(SoundService);
+  streakService = inject(StreakService);
 
   puzzle = signal<PuzzleApi | null>(null);
   open = signal(false);
@@ -100,7 +102,10 @@ export class DailyPuzzleComponent implements OnDestroy {
   constructor() {
     effect(() => {
       const st = this.state();
-      if (st === 'solved') untracked(() => this.sound.feedback(true));
+      if (st === 'solved') untracked(() => {
+        this.sound.feedback(true);
+        this.streakService.solved();
+      });
       else if (st === 'wrong') untracked(() => this.sound.feedback(false));
     });
     void this.load();
