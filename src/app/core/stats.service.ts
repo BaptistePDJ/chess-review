@@ -1,5 +1,6 @@
 import { Injectable, signal } from '@angular/core';
 import { ChessComGame, GameReview, MoveClass, Side, outcomeFor } from './models';
+import { winPct } from './review.service';
 
 export type Phase = 'opening' | 'middlegame' | 'endgame';
 export const PHASE_LABELS: Record<Phase, string> = { opening: 'Ouverture', middlegame: 'Milieu de jeu', endgame: 'Finale' };
@@ -26,6 +27,8 @@ export interface GameStat {
   /** Fautes (erreurs + gaffes) du joueur commises en manque de temps (< 15 % du temps de base ou < 20 s), si pendules connues. */
   timeTroubleFaults?: number;
   faults?: number;
+  /** Sortie du livre d'ouvertures : coup (demi-coup) de sortie, qui en sort, et évolution de mes chances 10 demi-coups après. */
+  afterBook?: { ply: number; byMe: boolean; delta: number };
 }
 
 const KEY = 'chess-review:stats:v1';
@@ -61,7 +64,7 @@ export class StatsService {
   }
 
   /** Enregistre (ou remplace) le résumé d'une partie analysée pour `user` (en minuscules). */
-  record(game: ChessComGame, review: GameReview, user: string, depth: number, opening = ''): void {
+  record(game: ChessComGame, review: GameReview, user: string, depth: number, opening = '', bookPly?: number): void {
     const white = game.white.username.toLowerCase() === user;
     const black = game.black.username.toLowerCase() === user;
     if (!white && !black) return;
@@ -84,6 +87,12 @@ export class StatsService {
       timeTroubleFaults = review.moves.filter(
         (m, i) => m.color === color && (m.cls === 'mistake' || m.cls === 'blunder') && (i >= 2 ? clocks[i - 2] : base) < Math.max(20, base * 0.15),
       ).length;
+    }
+    let afterBook: GameStat['afterBook'];
+    if (bookPly !== undefined && bookPly < review.moves.length - 4) {
+      const mine = (i: number) => { const w = winPct(review.evals[i].cp); return color === 'w' ? w : 100 - w; };
+      const end = Math.min(bookPly + 10, review.evals.length - 1);
+      afterBook = { ply: bookPly, byMe: review.moves[bookPly].color === color, delta: Math.round(mine(end) - mine(bookPly)) };
     }
     const stat: GameStat = {
       id: game.url,
@@ -108,6 +117,7 @@ export class StatsService {
       depth,
       timeTroubleFaults,
       faults: (c.mistake ?? 0) + (c.blunder ?? 0),
+      afterBook,
     };
     const list = this.all().filter((s) => !(s.id === stat.id && s.user === user));
     list.push(stat);

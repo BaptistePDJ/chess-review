@@ -1045,8 +1045,8 @@ export class ReviewComponent implements OnDestroy {
         await bookReady;
         const marked = this.markBook(r);
         this.review.set(marked);
-        const fam = this.book.ready() ? this.book.identify(r.fens)?.entry.family : undefined;
-        this.stats.record(g, marked, this.username(), depth, fam);
+        const id = this.book.ready() ? this.book.identify(r.fens) : null;
+        this.stats.record(g, marked, this.username(), depth, id?.entry.family, id?.ply);
       }
     } catch (e) {
       if ((e as Error).name !== 'AbortError') this.error.set((e as Error).message || "L'analyse a échoué.");

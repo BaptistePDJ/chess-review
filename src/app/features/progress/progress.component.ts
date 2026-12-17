@@ -67,6 +67,12 @@ const mean = (a: number[]) => (a.length ? a.reduce((s, x) => s + x, 0) / a.lengt
         </div>
         <div class="tile"><span class="k">Gaffes par partie</span><span class="v">{{ blundersPerGame().toFixed(1) }}</span></div>
         <div class="tile"><span class="k">Score</span><span class="v">{{ score() }} %</span></div>
+        @if (afterBook(); as ab) {
+          <div class="tile" title="Évolution moyenne de tes chances de gain dans les 5 coups qui suivent la sortie de la théorie">
+            <span class="k">Après la théorie</span><span class="v">{{ ab.delta > 0 ? '+' : '' }}{{ ab.delta }} pts</span>
+            <span class="d">sortie au coup {{ ab.move }} en moyenne · toi le premier {{ ab.mine }}&nbsp;% du temps</span>
+          </div>
+        }
         @if (timeTrouble(); as tt) {
           <div class="tile">
             <span class="k">Fautes en manque de temps</span><span class="v">{{ tt.pct }} %</span>
@@ -269,6 +275,17 @@ export class ProgressComponent implements OnDestroy {
   });
 
   /** Part des erreurs et gaffes commises la pendule presque vide (parties avec pendules seulement). */
+  afterBook = computed(() => {
+    const list = this.stats().filter((s) => s.afterBook);
+    if (list.length < 3) return null;
+    const ab = list.map((s) => s.afterBook!);
+    return {
+      delta: Math.round(mean(ab.map((a) => a.delta))),
+      move: Math.round(mean(ab.map((a) => Math.ceil((a.ply + 1) / 2)))),
+      mine: Math.round((ab.filter((a) => a.byMe).length / ab.length) * 100),
+    };
+  });
+
   timeTrouble = computed(() => {
     const withClock = this.stats().filter((s) => s.timeTroubleFaults != null && s.faults != null);
     const total = withClock.reduce((a, s) => a + (s.faults ?? 0), 0);
@@ -391,9 +408,9 @@ export class ProgressComponent implements OnDestroy {
         this.batch.set({ game: k + 1, games: list.length, done: 0, total: 1 });
         const r = await this.reviews.analyze(g.pgn, BATCH_DEPTH, (done, total) => this.batch.set({ game: k + 1, games: list.length, done, total }), ctrl.signal, g.url);
         if (ctrl.signal.aborted) return;
-        const fam = this.book.ready() ? this.book.identify(r.fens)?.entry.family : undefined;
+        const id = this.book.ready() ? this.book.identify(r.fens) : null;
         // Le point de vue doit être celui du joueur : on ignore une partie où il n'apparaît pas.
-        if (outcomeFor(g, user)) this.statsService.record(g, r, user, BATCH_DEPTH, fam);
+        if (outcomeFor(g, user)) this.statsService.record(g, r, user, BATCH_DEPTH, id?.entry.family, id?.ply);
       }
     } catch (e) {
       if ((e as Error).name !== 'AbortError') console.error(e);
