@@ -4,6 +4,7 @@ import { OpeningBookService } from '../../core/opening-book.service';
 import { ReviewService } from '../../core/review.service';
 import { GameStat, PHASE_LABELS, Phase, StatsService } from '../../core/stats.service';
 import { RatingChartComponent } from './rating-chart.component';
+import { keepAwake } from '../../core/wake-lock';
 
 const CLASS_LABELS: Record<string, string> = { bullet: 'Bullet', blitz: 'Blitz', rapid: 'Rapide', daily: 'Par jour', classical: 'Classique' };
 const OUTCOME_LABELS = { win: 'Victoire', draw: 'Nulle', loss: 'Défaite' } as const;
@@ -442,6 +443,7 @@ export class ProgressComponent implements OnDestroy {
     const ctrl = (this.ctrl = new AbortController());
     const list = this.pending().slice(0, n);
     const user = this.username();
+    const release = await keepAwake();
     await this.book.load();
     try {
       for (const [k, g] of list.entries()) {
@@ -463,6 +465,7 @@ export class ProgressComponent implements OnDestroy {
     } catch (e) {
       if ((e as Error).name !== 'AbortError') console.error(e);
     } finally {
+      release();
       if (this.ctrl === ctrl) this.batch.set(null);
     }
   }

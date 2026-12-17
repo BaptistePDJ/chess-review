@@ -1,4 +1,5 @@
 import { Component, HostListener, OnDestroy, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { keepAwake } from '../../core/wake-lock';
 import { SoundService } from '../../core/sound.service';
 import { StreakService } from '../../core/streak.service';
 import { Chess, Square } from 'chess.js';
@@ -323,6 +324,7 @@ export class TrainingComponent implements OnDestroy {
     this.session = this.presets.find((p) => p.id === this.presetId()) ?? TRAINING_PRESETS[0];
     this.phase.set('scanning');
     const ctrl = (this.scanCtrl = new AbortController());
+    const release = await keepAwake();
     try {
       await this.training.scan(
         this.username(),
@@ -344,6 +346,7 @@ export class TrainingComponent implements OnDestroy {
       this.error.set(status === 404 ? 'Utilisateur introuvable.' : ((e as Error).message || "L'analyse a échoué."));
       this.phase.set('idle');
     } finally {
+      release();
       if (this.scanCtrl === ctrl) this.progress.set(null);
     }
   }

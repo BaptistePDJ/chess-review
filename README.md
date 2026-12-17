@@ -101,7 +101,8 @@ Chaque analyse terminée enregistre un résumé de la partie pour ton pseudo (`l
 précision, gaffes, résultat, cadence, ouverture (famille du livre ou en-tête ECOUrl de chess.com), précision par phase
 (ouverture = 10 premiers coups de chaque camp, finale = 6 pièces ou moins hors rois et pions, milieu de jeu sinon ;
 moyenne des précisions par coup, formule Lichess).
-- « Analyser N parties » : analyse rapide (profondeur 12) des parties chargées pas encore analysées
+- « Analyser N parties » : analyse rapide (profondeur 12) des parties chargées pas encore analysées (l'écran reste allumé
+  pendant la série, comme pendant la recherche d'exercices de l'Entraînement)
 - Bilan des 7 derniers jours (parties, V/N/D, score comparé à la semaine d'avant) et courbe du classement chess.com par cadence, tirés des parties chargées (visible même sans analyse) : dernier
   classement, évolution sur la période, glisser sur la courbe pour voir chaque partie ; score selon le niveau de
   l'adversaire (plus fort, même niveau, moins fort à 100 points près)
