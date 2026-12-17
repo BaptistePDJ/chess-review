@@ -21,6 +21,7 @@ const mean = (a: number[]) => (a.length ? a.reduce((s, x) => s + x, 0) / a.lengt
   standalone: true,
   imports: [RatingChartComponent],
   template: `
+    <h2 class="sr-only">Tes progrès</h2>
     <div class="batch">
       @if (batch(); as b) {
         <div class="batch-run" role="status">
