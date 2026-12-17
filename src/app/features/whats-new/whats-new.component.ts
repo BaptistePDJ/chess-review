@@ -1,7 +1,7 @@
 import { Component, signal } from '@angular/core';
 
 const KEY = 'chess-review:seen-news';
-const VERSION = '2026-12-17';
+const VERSION = '2026-12-17b';
 
 /** Carte « Nouveautés » affichée une fois après la mise à jour, pour faire découvrir les nouvelles fonctions. */
 @Component({
@@ -15,6 +15,7 @@ const VERSION = '2026-12-17';
           <button class="x" (click)="dismiss()" aria-label="Fermer les nouveautés">✕</button>
         </header>
         <ul>
+          <li><b>Nouveau</b> : parties <b>Lichess</b>, <b>finales</b> de tes parties contre Stockfish, <b>plans</b> après l'ouverture, bilan <b>à voix haute</b>, notification « bilan prêt », synchro entre appareils</li>
           <li><b>Analyse 2× plus rapide</b>, aperçu en 2 secondes, et tes dernières parties déjà analysées à l'ouverture</li>
           <li><b>Bilan</b> : résumé en clair, tournant de la partie, « ⚠ Que menace l'adversaire ? », « 🎯 Retrouve un meilleur coup », moteur à ton niveau</li>
           <li><b>Progrès</b> : ton classement, ta semaine, ton score selon le niveau adverse, ta précision par phase</li>
