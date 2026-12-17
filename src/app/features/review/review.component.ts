@@ -675,8 +675,8 @@ export class ReviewComponent implements OnDestroy {
     try {
       const depth = 14;
       const [now, ifThey] = await Promise.all([
-        this.reviews.evaluate(fen, depth, ctrl.signal, 1),
-        this.reviews.evaluate(nullFen, depth, ctrl.signal, 1),
+        this.reviews.evaluate(fen, depth, ctrl.signal, { multiPv: 1, priority: true }),
+        this.reviews.evaluate(nullFen, depth, ctrl.signal, { multiPv: 1, priority: true }),
       ]);
       if (ctrl.signal.aborted) return;
       const sign = them === 'w' ? 1 : -1;
