@@ -97,7 +97,7 @@ nommées en 149 familles, transformée en `src/assets/openings.json` par `script
   erreurs passées) ; tout coup du livre est accepté ; hors livre : coups attendus, réessayer ou montrer ; le moteur nuance les coups hors livre
   qui restent corrects. Points faibles mémorisés dans `localStorage`
 - Dans le bilan d'une partie : nom de l'ouverture reconnue et fin de la théorie
-- **Plans après l'ouverture** : pour 36 familles (et leurs variantes), structure de pions typique, tes plans de
+- **Plans après l'ouverture** : pour 38 familles (et leurs variantes), structure de pions typique, tes plans de
   milieu de jeu et ceux de l'adversaire ; dans l'étude d'une ouverture et sous le nom de l'ouverture dans le bilan
 - **Ton répertoire** : tes premiers coups avec les Blancs et tes réponses avec les Noirs (parties, score), sur tes parties chargées
 - **Tes sorties de théorie fréquentes** : sur tes parties chargées (sans analyse), les positions du livre où tu quittes
