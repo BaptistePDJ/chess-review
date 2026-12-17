@@ -145,6 +145,11 @@ Constats après comparaison avec chess.com :
 - « Analyser cette position » : 3 meilleures lignes (MultiPV 3, profondeur + 4), chacune rejouable
 - « Le moteur répond » : en exploration, Stockfish joue contre toi depuis n'importe quelle position
 - Bouton retour d'Android : revient à la liste des parties ; « ‹ Plus récente / Plus ancienne › » passe d'une partie à l'autre
+- Résumé en clair de ta partie : phase réussie / difficile, **tournant** (ta faute la plus coûteuse, avec tes chances avant
+  et après), **occasion manquée** (gaffe adverse non punie) ; courbe d'évaluation annotée (fautes et grands coups),
+  qu'on parcourt en glissant le doigt
+- « 🎯 Retrouve un meilleur coup » sur chacune de tes fautes : la position d'avant s'affiche, tu joues, le moteur juge
+  (solution masquée jusqu'à ce que tu la demandes), puis « Erreur suivante »
 - « Copier la position » (FEN), liens vers la position sur Lichess et vers la partie sur chess.com
 
 ## Liste des parties

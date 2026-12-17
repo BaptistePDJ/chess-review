@@ -110,13 +110,29 @@ function formatEval(e: PositionEval | null | undefined): string {
 
         @if (review()) {
           <div class="coach" aria-live="polite">
+            @if (retryState(); as rs) {
+              <div class="retry" [class]="rs.status">
+                @switch (rs.status) {
+                  @case ('waiting') { <span>🎯 Trouve mieux que <b>{{ rs.san }}</b> : joue ton coup sur l'échiquier.</span> }
+                  @case ('checking') { <span>Vérification de ton coup…</span> }
+                  @case ('solved') { <span>✓ Bien trouvé{{ rs.played === rs.bestSan ? '' : ' (le moteur jouait ' + rs.bestSan + ')' }} !</span> }
+                  @case ('wrong') { <span>✗ {{ rs.played }} n'est pas assez bon. Réessaie !</span> }
+                }
+                <span class="retry-actions">
+                  @if (rs.status === 'wrong') { <button class="small" (click)="retryAgain()">Réessayer</button> }
+                  @if (rs.status !== 'solved') { <button class="small" (click)="revealRetry()">Solution</button> }
+                  @if (rs.status === 'solved' && rs.next) { <button class="small" (click)="goUser(rs.next)">Erreur suivante ▶</button> }
+                  <button class="small ghost" (click)="retry.set(null)" aria-label="Quitter l'exercice">✕</button>
+                </span>
+              </div>
+            }
             @if (explore()) {
               @if (exploredCurrent(); as m) {
                 <div class="coach-head">
                   @if (m.cls; as cls) {
                     <span class="badge" [class]="cls">{{ labels[cls] }}</span>
                     <strong>{{ m.san }}</strong>
-                    @if (cls === 'inaccuracy' || cls === 'mistake' || cls === 'blunder') {
+                    @if ((cls === 'inaccuracy' || cls === 'mistake' || cls === 'blunder') && !retryState()) {
                       <span>— le moteur préférait {{ m.bestSan }}</span>
                     }
                   } @else {
@@ -127,6 +143,8 @@ function formatEval(e: PositionEval | null | undefined): string {
               } @else {
                 <span class="muted">Position d'origine de la variante</span>
               }
+            } @else if (retryState()) {
+              <span class="muted">Position avant ta faute : à toi de jouer.</span>
             } @else {
               @if (current(); as m) {
                 <div class="coach-head">
@@ -135,6 +153,7 @@ function formatEval(e: PositionEval | null | undefined): string {
                   <span class="coach-eval">{{ evalLabel() }}</span>
                 </div>
                 @if (spent(); as t) { <p class="coach-time">⏱ {{ t }}</p> }
+                @if (canRetry()) { <button class="small try" (click)="startRetry()">🎯 Retrouve un meilleur coup</button> }
                 @for (l of coachLines(); track $index) { <p class="coach-line">{{ l }}</p> }
                 @if (bestLine(); as bl) {
                   <div class="coach-pv">
@@ -285,6 +304,13 @@ function formatEval(e: PositionEval | null | undefined): string {
     </div>
   `,
   styles: [`
+    .retry { display: flex; flex-wrap: wrap; gap: .4rem .6rem; align-items: center; justify-content: space-between; padding: .5rem .6rem;
+             border-radius: 6px; background: rgba(233, 196, 106, .12); border: 1px solid rgba(233, 196, 106, .35); font-size: .9rem; }
+    .retry.solved { background: rgba(127, 176, 105, .15); border-color: var(--best); }
+    .retry.wrong { background: rgba(209, 69, 59, .12); border-color: var(--blunder); }
+    .retry-actions { display: flex; gap: .3rem; }
+    .ghost { background: none; border-color: transparent; }
+    .try { justify-self: start; }
     .story { list-style: none; margin: 0; padding: .6rem .8rem; display: grid; gap: .35rem; background: var(--panel); border-radius: 8px; font-size: .9rem; }
     .story li { padding-left: 1rem; position: relative; line-height: 1.35; }
     .story li::before { content: ''; position: absolute; left: 0; top: .45em; width: .45rem; height: .45rem; border-radius: 50%; background: var(--muted); }
@@ -818,6 +844,51 @@ export class ReviewComponent implements OnDestroy {
   });
 
   /** Coups de l'utilisateur classés imprécision, erreur ou gaffe (numéros de demi-coups). */
+  /** Exercice « retrouve le bon coup » sur une de tes fautes : position d'avant la faute, à toi de jouer. */
+  retry = signal<{ ply: number; san: string; bestSan: string; bestUci: string } | null>(null);
+  canRetry = computed(() => {
+    const m = this.current();
+    return !!m && this.isPlayer() && m.color === this.userColor() && this.badClasses.includes(m.cls) && !!m.bestUci;
+  });
+  retryState = computed(() => {
+    const r = this.retry();
+    if (!r) return null;
+    const ex = this.explore();
+    const next = this.keyPlies().find((p) => p > r.ply) ?? 0;
+    const base = { san: r.san, bestSan: r.bestSan, next, played: '' };
+    if (!ex) return this.ply() === r.ply - 1 ? { ...base, status: 'waiting' as const } : null;
+    if (ex.basePly !== r.ply - 1) return null;
+    const first = ex.moves[0];
+    if (!first) return { ...base, status: 'waiting' as const };
+    const played = first.san;
+    if (first.uci === r.bestUci || first.cls === 'best' || first.cls === 'great' || first.cls === 'brilliant' || first.cls === 'excellent') {
+      return { ...base, played, status: 'solved' as const };
+    }
+    if (!first.cls) return { ...base, played, status: 'checking' as const };
+    return { ...base, played, status: first.cls === 'good' ? ('solved' as const) : ('wrong' as const) };
+  });
+
+  startRetry(): void {
+    const m = this.current();
+    if (!m) return;
+    const ply = this.ply();
+    this.showBest.set(false);
+    this.goUser(ply - 1);
+    this.retry.set({ ply, san: m.san, bestSan: m.bestSan, bestUci: m.bestUci });
+  }
+
+  retryAgain(): void {
+    const r = this.retry();
+    if (!r) return;
+    this.goUser(r.ply - 1);
+  }
+
+  revealRetry(): void {
+    this.retryAgain();
+    this.showBest.set(true);
+    this.retry.set(null);
+  }
+
   keyPlies = computed(() => {
     const moves = this.review()?.moves ?? [];
     const me = this.userColor();
