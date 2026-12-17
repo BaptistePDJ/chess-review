@@ -82,8 +82,8 @@ type Tab = 'games' | 'training' | 'openings' | 'progress';
             <button class="back" (click)="back()">← Parties</button>
             @if (neighbours(); as n) {
               <span class="nav">
-                <button (click)="show(n.newer!)" [disabled]="!n.newer" title="Partie plus récente" aria-label="Partie plus récente">‹ Plus récente</button>
-                <button (click)="show(n.older!)" [disabled]="!n.older" title="Partie plus ancienne" aria-label="Partie plus ancienne">Plus ancienne ›</button>
+                <button (click)="show(n.newer!)" [disabled]="!n.newer" title="Partie plus récente" aria-label="Partie plus récente">‹ <span class="l">Plus </span>récente</button>
+                <button (click)="show(n.older!)" [disabled]="!n.older" title="Partie plus ancienne" aria-label="Partie plus ancienne"><span class="l">Plus </span>ancienne ›</button>
               </span>
             }
           </div>
@@ -184,6 +184,7 @@ type Tab = 'games' | 'training' | 'openings' | 'progress';
     @media (max-width: 360px) {
       .tabs button { font-size: .78rem; padding: .5rem .1rem; }
       .reviewbar .nav button { font-size: .78rem; padding: .35rem .4rem; }
+      .reviewbar .l { display: none; }
       h1 { font-size: 1.25rem; }
     }
   `],
