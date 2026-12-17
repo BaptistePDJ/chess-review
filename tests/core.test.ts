@@ -2,6 +2,7 @@ import '@angular/compiler';
 import { groupLeaks, repertoireOf } from '../src/app/core/opening-leaks';
 import { dueCount, isDue, reschedule } from '../src/app/core/srs';
 import { etaLabel } from '../src/app/core/eta';
+import { lichessGamesFromPgn, monthWindows } from '../src/app/core/lichess';
 import { balanceOf, findEndgames, goalFor, materialOf, verdict } from '../src/app/core/endgames';
 import { PLAN_FAMILIES, planFor } from '../src/app/core/opening-plans';
 import { sanToSpeech, speakable } from '../src/app/core/speech';
@@ -218,4 +219,64 @@ test('finales : matériel, repérage dans les parties, objectif et verdict', () 
   assert.equal(verdict('win', { draw: true }, 'w'), false);
   assert.equal(verdict('draw', { draw: true }, 'b'), true);
   assert.equal(verdict('draw', { cp: -500 }, 'b'), false);
+});
+
+const LICHESS_PGN = `[Event "Rated Blitz game"]
+[Site "https://lichess.org/abcdEFGH"]
+[Date "2026.12.15"]
+[White "Alice"]
+[Black "Bob"]
+[Result "0-1"]
+[UTCDate "2026.12.15"]
+[UTCTime "20:15:03"]
+[WhiteElo "1500"]
+[BlackElo "1520"]
+[Variant "Standard"]
+[TimeControl "180+2"]
+[ECO "C50"]
+[Opening "Italian Game: Giuoco Pianissimo"]
+[Termination "Time forfeit"]
+
+1. e4 { [%clk 0:03:00] } e5 { [%clk 0:03:00] } 2. Nf3 { [%clk 0:02:59] } Nc6 { [%clk 0:02:58] } 0-1
+
+
+[Event "Casual Atomic game"]
+[Site "https://lichess.org/zzzz1111"]
+[White "Alice"]
+[Black "Carl"]
+[Result "1-0"]
+[Variant "Atomic"]
+
+1. e4 e5 1-0
+
+
+[Event "Rated Classical game"]
+[Site "https://lichess.org/xyz98765"]
+[White "Dan"]
+[Black "Alice"]
+[Result "1/2-1/2"]
+[UTCDate "2026.12.16"]
+[UTCTime "08:00:00"]
+[WhiteElo "1600"]
+[BlackElo "1510"]
+[Variant "Standard"]
+[TimeControl "1800+0"]
+
+1. d4 d5 1/2-1/2
+`;
+
+test('Lichess : export PGN converti au format de l’appli', () => {
+  const games = lichessGamesFromPgn(LICHESS_PGN);
+  assert.equal(games.length, 2, 'la variante Atomic est ignorée');
+  const [draw, blitz] = games; // plus récentes d'abord
+  assert.equal(draw.time_class, 'classical');
+  assert.equal(outcomeFor(draw, 'alice'), 'draw');
+  assert.equal(blitz.url, 'https://lichess.org/abcdEFGH');
+  assert.equal(blitz.time_class, 'blitz');
+  assert.equal(blitz.white.result, 'timeout');
+  assert.equal(outcomeFor(blitz, 'alice'), 'loss');
+  assert.equal(blitz.end_time, Date.UTC(2026, 11, 15, 20, 15, 3) / 1000);
+  assert.equal(openingFromPgn(blitz.pgn), 'Italian Game');
+  assert.ok(blitz.rated);
+  assert.equal(monthWindows(Date.UTC(2026, 10, 20), Date.UTC(2026, 11, 17)).length, 2);
 });

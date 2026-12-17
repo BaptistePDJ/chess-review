@@ -1,6 +1,7 @@
 import { Component, HostListener, OnDestroy, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { keepAwake } from '../../core/wake-lock';
 import { PrefetchService } from '../../core/prefetch.service';
+import { ChessComService } from '../../core/chesscom.service';
 import { isDue, reschedule } from '../../core/srs';
 import { SoundService } from '../../core/sound.service';
 import { StreakService } from '../../core/streak.service';
@@ -102,7 +103,7 @@ function shuffle<T>(a: T[]): T[] {
         @if (progress(); as p) {
           <p>Analyse de tes défaites : partie {{ p.game }} / {{ p.games }} · position {{ p.done }} / {{ p.total }}</p>
         } @else {
-          <p>Récupération des parties sur chess.com…</p>
+          <p>Récupération des parties sur {{ site() }}…</p>
         }
         <progress [value]="scanPercent()" max="100"></progress>
         @if (scanEta(); as eta) { <p class="muted eta">{{ eta }}</p> }
@@ -302,6 +303,8 @@ export class TrainingComponent implements OnDestroy {
   private sound = inject(SoundService);
   streakService = inject(StreakService);
   private prefetch = inject(PrefetchService);
+  private chesscom = inject(ChessComService);
+  site = () => this.chesscom.siteName();
   private notify = inject(NotifyService);
 
   constructor() {

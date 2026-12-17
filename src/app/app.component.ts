@@ -1,7 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, HostListener, computed, effect, inject, signal, untracked } from '@angular/core';
 import { NotifyService } from './core/notify.service';
-import { ChessComService } from './core/chesscom.service';
+import { ChessComService, GameSource } from './core/chesscom.service';
 import { PrefetchService } from './core/prefetch.service';
 import { Scheduled, dueCount } from './core/srs';
 import { EngineService } from './core/engine.service';
@@ -37,10 +37,16 @@ type Tab = 'games' | 'training' | 'openings' | 'progress';
         <h1><span class="logo" aria-hidden="true">♞&#xFE0E;</span>Bilan de partie
           <button class="ui-toggle" (click)="ui.cycle()" [title]="uiLabel()" [attr.aria-label]="uiLabel()">{{ uiIcon() }}</button>
           <button class="ui-toggle" (click)="openSettings()" title="Réglages" aria-label="Réglages">⚙︎</button></h1>
+        <div class="find">
+        <div class="src" role="group" aria-label="Site de tes parties">
+          <button [class.on]="chesscom.source() === 'chesscom'" [attr.aria-pressed]="chesscom.source() === 'chesscom'" (click)="setSource('chesscom')">chess.com</button>
+          <button [class.on]="chesscom.source() === 'lichess'" [attr.aria-pressed]="chesscom.source() === 'lichess'" (click)="setSource('lichess')">Lichess</button>
+        </div>
         <div class="search">
-          <input #u placeholder="Pseudo chess.com" [value]="username()" (keydown.enter)="search(u.value)" aria-label="Pseudo chess.com"
+          <input #u [placeholder]="'Pseudo ' + site()" [value]="username()" (keydown.enter)="search(u.value)" [attr.aria-label]="'Pseudo ' + site()"
                  autocapitalize="none" autocomplete="off" spellcheck="false" enterkeyhint="search" />
           <button (click)="search(u.value)" [disabled]="loading()">Charger les parties</button>
+        </div>
         </div>
       </header>
 
@@ -82,13 +88,13 @@ type Tab = 'games' | 'training' | 'openings' | 'progress';
           } @else {
             <div class="hero">
               <h2>Comprends tes parties</h2>
-              <p class="muted">Entre ton pseudo chess.com ci-dessus (ou importe un PGN), puis choisis une partie.</p>
+              <p class="muted">Entre ton pseudo {{ site() }} ci-dessus (ou importe un PGN), puis choisis une partie.</p>
               <ul>
                 <li><strong>Bilan</strong> coup par coup avec Stockfish : précision, Elo estimé, gaffes expliquées, meilleure suite.</li>
                 <li><strong>Entraînement</strong> sur tes propres erreurs, transformées en problèmes.</li>
                 <li><strong>Ouvertures</strong> à étudier et répéter, et <strong>Progrès</strong> pour suivre ta précision dans le temps.</li>
               </ul>
-              <p class="hint">Tout tourne sur ton téléphone : aucune donnée n'est envoyée ailleurs que chez chess.com.</p>
+              <p class="hint">Tout tourne sur ton téléphone : aucune donnée n'est envoyée ailleurs que chez {{ site() }}.</p>
             </div>
           }
         </div>
@@ -121,9 +127,9 @@ type Tab = 'games' | 'training' | 'openings' | 'progress';
         } @else {
           <div class="empty">
             <h2>Travaille tes erreurs</h2>
-            <p class="muted">Entre ton pseudo chess.com pour retrouver les erreurs de tes dernières défaites.</p>
+            <p class="muted">Entre ton pseudo {{ site() }} pour retrouver les erreurs de tes dernières défaites.</p>
             <div class="search">
-              <input #t placeholder="Pseudo chess.com" (keydown.enter)="search(t.value)" aria-label="Pseudo chess.com" />
+              <input #t [placeholder]="'Pseudo ' + site()" (keydown.enter)="search(t.value)" [attr.aria-label]="'Pseudo ' + site()" />
               <button class="primary" (click)="search(t.value)" [disabled]="loading()">Valider</button>
             </div>
           </div>
@@ -137,7 +143,7 @@ type Tab = 'games' | 'training' | 'openings' | 'progress';
           } @else {
             <div class="empty">
               <h2>Suis tes progrès</h2>
-              <p class="muted">Entre ton pseudo chess.com pour suivre ta précision partie après partie.</p>
+              <p class="muted">Entre ton pseudo {{ site() }} pour suivre ta précision partie après partie.</p>
             </div>
           }
         </div>
@@ -180,6 +186,10 @@ type Tab = 'games' | 'training' | 'openings' | 'progress';
     @keyframes shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
     @media (prefers-reduced-motion: reduce) { .skeleton span { animation: none; } }
     .search { display: flex; gap: .5rem; }
+    .find { display: grid; gap: .35rem; justify-items: start; }
+    .src { display: flex; gap: .2rem; background: var(--panel); border-radius: 8px; padding: .15rem; }
+    .src button { background: transparent; border-color: transparent; border-radius: 6px; padding: .2rem .7rem; min-height: 36px; font-size: .85rem; }
+    .src button.on { background: var(--accent); border-color: var(--accent); color: #1c2530; font-weight: 600; }
     input { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: .5rem .7rem; min-width: 14rem; }
     .tabs { display: flex; gap: .25rem; background: var(--panel); border-radius: 10px; padding: .25rem; justify-self: start; }
     .tabs button { background: transparent; border-color: transparent; border-radius: 8px; }
@@ -220,7 +230,19 @@ type Tab = 'games' | 'training' | 'openings' | 'progress';
   `],
 })
 export class AppComponent {
-  private chesscom = inject(ChessComService);
+  chesscom = inject(ChessComService);
+  site = () => this.chesscom.siteName();
+
+  /** Changement de site (chess.com ou Lichess) : les parties du pseudo affiché sont rechargées depuis ce site. */
+  setSource(s: GameSource): void {
+    if (s === this.chesscom.source()) return;
+    this.chesscom.setSource(s);
+    this.games.set([]);
+    this.monthsLoaded.set(0);
+    this.archiveTotal.set(0);
+    const name = this.username() || this.lastTried();
+    if (name) void this.search(name);
+  }
   prefetch = inject(PrefetchService);
   private notify = inject(NotifyService);
   private engine = inject(EngineService);
@@ -493,7 +515,7 @@ export class AppComponent {
         this.offline.set(true);
       } else {
         this.games.set([]);
-        this.error.set(e instanceof HttpErrorResponse && e.status === 404 ? 'Utilisateur introuvable.' : 'Impossible de contacter chess.com. Vérifie ta connexion.');
+        this.error.set(e instanceof HttpErrorResponse && e.status === 404 ? 'Utilisateur introuvable.' : `Impossible de contacter ${this.site()}. Vérifie ta connexion.`);
       }
     } finally {
       if (token === this.searchToken) this.loading.set(false);

@@ -216,6 +216,10 @@ Cinq thèmes d'échiquier et sons de coups dans les réglages du bilan.
 
 ## Liste des parties
 
+- **chess.com ou Lichess** : choix du site au-dessus du pseudo (gardé pour les fois suivantes). Lichess : export PGN de
+  l'API publique (`/api/games/user/<pseudo>`, pendules comprises), découpé par mois comme les archives chess.com ; le nom
+  d'ouverture de Lichess alimente les statistiques par ouverture ; parties en variantes ignorées
+
 - Les 120 dernières parties sont gardées sur le téléphone : affichage instantané au lancement, puis actualisation ;
   sans réseau, la liste enregistrée reste consultable (bandeau « Hors ligne » avec « Réessayer »)
 - Tirer la liste vers le bas (en haut de page) pour l'actualiser

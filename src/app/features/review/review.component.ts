@@ -366,6 +366,8 @@ function formatEval(e: PositionEval | null | undefined): string {
           <a class="ext" [href]="lichessUrl()" target="_blank" rel="noopener">Position sur Lichess ↗</a>
           @if (game().url.startsWith('https://www.chess.com/')) {
             <a class="ext" [href]="game().url" target="_blank" rel="noopener">Partie sur chess.com ↗</a>
+          } @else if (game().url.startsWith('https://lichess.org/')) {
+            <a class="ext" [href]="game().url" target="_blank" rel="noopener">Partie sur Lichess ↗</a>
           }
           <button (click)="run()" [disabled]="!!progress()">Relancer l'analyse</button>
           </div>

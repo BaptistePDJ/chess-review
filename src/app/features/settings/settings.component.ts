@@ -78,7 +78,7 @@ import { BackupComponent } from '../backup/backup.component';
       </div>
 
       <app-backup />
-      <p class="about">Bilan de partie · analyse Stockfish sur ton téléphone · données de chess.com</p>
+      <p class="about">Bilan de partie · analyse Stockfish sur ton téléphone · données de chess.com ou de Lichess</p>
     </section>
   `,
   styles: [`

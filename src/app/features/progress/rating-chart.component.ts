@@ -1,4 +1,5 @@
-import { Component, computed, input, signal } from '@angular/core';
+import { Component, computed, inject, input, signal } from '@angular/core';
+import { ChessComService } from '../../core/chesscom.service';
 import { ChessComGame, outcomeFor } from '../../core/models';
 
 const CLASS_LABELS: Record<string, string> = { bullet: 'Bullet', blitz: 'Blitz', rapid: 'Rapide', daily: 'Par jour', classical: 'Classique' };
@@ -29,7 +30,7 @@ interface Pt { rating: number; date: number; opponent: string; x: number; y: num
     @if (classes().length) {
       <section class="card">
         <div class="head">
-          <h3>Classement chess.com</h3>
+          <h3>Classement {{ site() }}</h3>
           @if (classes().length > 1) {
             <div class="seg" role="group" aria-label="Cadence">
               @for (c of classes(); track c.key) {
@@ -123,6 +124,8 @@ interface Pt { rating: number; date: number; opponent: string; x: number; y: num
   `],
 })
 export class RatingChartComponent {
+  private chesscom = inject(ChessComService);
+  site = () => this.chesscom.siteName();
   games = input<ChessComGame[]>([]);
   username = input.required<string>();
 
