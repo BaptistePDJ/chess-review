@@ -50,10 +50,10 @@ type Tab = 'games' | 'training' | 'openings' | 'progress';
       }
 
       <nav class="tabs" aria-label="Sections">
-        <button [class.on]="tab() === 'games'" (click)="setTab('games')">Parties</button>
-        <button [class.on]="tab() === 'training'" (click)="setTab('training')">Entraînement@if (missedCount()) {<span class="badge-n" [attr.aria-label]="missedCount() + ' exercices à revoir'">{{ missedCount() }}</span>}</button>
-        <button [class.on]="tab() === 'openings'" (click)="setTab('openings')">Ouvertures</button>
-        <button [class.on]="tab() === 'progress'" (click)="setTab('progress')">Progrès</button>
+        <button [class.on]="tab() === 'games'" (click)="goTab('games')">Parties</button>
+        <button [class.on]="tab() === 'training'" (click)="goTab('training')">Entraînement@if (missedCount()) {<span class="badge-n" [attr.aria-label]="missedCount() + ' exercices à revoir'">{{ missedCount() }}</span>}</button>
+        <button [class.on]="tab() === 'openings'" (click)="goTab('openings')">Ouvertures</button>
+        <button [class.on]="tab() === 'progress'" (click)="goTab('progress')">Progrès</button>
       </nav>
 
       <div [hidden]="tab() !== 'games'" class="pane">
@@ -66,7 +66,7 @@ type Tab = 'games' | 'training' | 'openings' | 'progress';
                 <button (click)="openGame(rg)">↺ Reprendre le bilan contre <b>{{ opponentOf(rg) }}</b></button>
               }
               @if (missedCount(); as n) {
-                <button (click)="setTab('training')">🎯 {{ n }} exercice{{ n > 1 ? 's' : '' }} raté{{ n > 1 ? 's' : '' }} à revoir</button>
+                <button (click)="goTab('training')">🎯 {{ n }} exercice{{ n > 1 ? 's' : '' }} raté{{ n > 1 ? 's' : '' }} à revoir</button>
               }
             </div>
           }
@@ -329,11 +329,11 @@ export class AppComponent {
     this.prefetch.cancel();
     this.lastGame.set(game.url);
     try { localStorage.setItem('chess-review:last-game', game.url); } catch { /* ignoré */ }
-    if (!this.selected()) {
-      this.listScroll = window.scrollY;
-      // Entrée d'historique : le bouton « retour » d'Android (ou du navigateur) ramène à la liste au lieu de quitter l'appli.
-      history.pushState({ review: true }, '');
-    }
+    if (!this.selected()) this.listScroll = window.scrollY;
+    // Entrée d'historique : le bouton « retour » d'Android (ou du navigateur) ramène à la liste au lieu de quitter l'appli.
+    // Venant d'un autre onglet (ex. Progrès), l'entrée de l'onglet devient celle du bilan.
+    if (history.state?.tab) history.replaceState({ review: true }, '');
+    else if (!this.selected()) history.pushState({ review: true }, '');
     this.selected.set(game);
     window.scrollTo({ top: 0 });
   }
@@ -361,6 +361,11 @@ export class AppComponent {
       this.settingsOpen.set(false);
       return;
     }
+    // Retour depuis un autre onglet : on revient aux parties (le bilan éventuellement ouvert reste affiché).
+    if (this.tab() !== 'games' && !history.state?.tab) {
+      this.setTab('games');
+      return;
+    }
     this.closeReview();
   }
 
@@ -380,6 +385,21 @@ export class AppComponent {
     }
   }
 
+  /**
+   * Changement d'onglet par l'utilisateur. Hors « Parties », une entrée d'historique : le bouton « retour » d'Android
+   * ramène à la liste des parties au lieu de quitter l'appli.
+   */
+  goTab(t: Tab): void {
+    if (t === this.tab()) return;
+    if (t === 'games') {
+      if (history.state?.tab) history.back();
+      else this.setTab('games');
+      return;
+    }
+    if (!history.state?.tab) history.pushState({ ...(history.state ?? {}), tab: true }, '');
+    this.setTab(t);
+  }
+
   setTab(t: Tab): void {
     this.tab.set(t);
     if (t === 'openings' || t === 'progress') this.visited.update((v) => ({ ...v, [t]: true }));
@@ -388,7 +408,7 @@ export class AppComponent {
   openingRequest = signal<{ family: string; color: 'w' | 'b'; n: number } | null>(null);
   studyOpening(e: { family: string; color: 'w' | 'b' }): void {
     this.openingRequest.set({ ...e, n: Date.now() });
-    this.setTab('openings');
+    this.goTab('openings');
     window.scrollTo({ top: 0 });
   }
 
