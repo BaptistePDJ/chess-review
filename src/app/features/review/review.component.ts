@@ -1002,6 +1002,17 @@ export class ReviewComponent implements OnDestroy {
         }
       });
     });
+    // Exercice « retrouve le bon coup » : carillon / vibration au verdict.
+    let lastVerdict = '';
+    effect(() => {
+      const rs = this.retryState();
+      const st = rs?.status;
+      const key = rs ? `${this.retry()?.ply}:${st}:${rs.played}` : '';
+      if (key === lastVerdict) return;
+      lastVerdict = key;
+      if (st === 'solved') untracked(() => this.sound.feedback(true));
+      else if (st === 'wrong') untracked(() => this.sound.feedback(false));
+    });
     // Relance l'analyse quand la partie change.
     effect(() => {
       this.game();
@@ -1230,6 +1241,12 @@ export class ReviewComponent implements OnDestroy {
     } catch (e) {
       if ((e as Error).name !== 'AbortError') this.error.set((e as Error).message || "L'analyse a échoué.");
     }
+  }
+
+  /** Appli en arrière-plan : la lecture automatique s'arrête (batterie). */
+  @HostListener('document:visibilitychange')
+  onVisibility(): void {
+    if (document.hidden) this.stopAutoplay();
   }
 
   @HostListener('window:keydown', ['$event'])

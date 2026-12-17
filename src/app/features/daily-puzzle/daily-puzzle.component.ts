@@ -1,5 +1,5 @@
 import { HttpClient } from '@angular/common/http';
-import { Component, OnDestroy, computed, inject, signal } from '@angular/core';
+import { Component, OnDestroy, computed, effect, inject, signal, untracked } from '@angular/core';
 import { Chess } from 'chess.js';
 import { firstValueFrom } from 'rxjs';
 import { MoveClass } from '../../core/models';
@@ -98,6 +98,11 @@ export class DailyPuzzleComponent implements OnDestroy {
   solutionText = computed(() => this.steps.map((s) => s.san).join(' '));
 
   constructor() {
+    effect(() => {
+      const st = this.state();
+      if (st === 'solved') untracked(() => this.sound.feedback(true));
+      else if (st === 'wrong') untracked(() => this.sound.feedback(false));
+    });
     void this.load();
   }
 

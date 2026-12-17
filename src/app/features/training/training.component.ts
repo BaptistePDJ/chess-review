@@ -1,4 +1,5 @@
 import { Component, OnDestroy, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { SoundService } from '../../core/sound.service';
 import { Chess, Square } from 'chess.js';
 import { explainAttempt, explainBest, pieceName } from '../../core/explain';
 import { MOVE_LABELS, MoveClass, TrainingProblem } from '../../core/models';
@@ -257,7 +258,15 @@ export class TrainingComponent implements OnDestroy {
     return dests;
   });
 
+  private sound = inject(SoundService);
+
   constructor() {
+    // Carillon / vibration selon le verdict.
+    effect(() => {
+      const st = this.status();
+      if (st === 'right' || st === 'alt') untracked(() => this.sound.feedback(true));
+      else if (st === 'wrong') untracked(() => this.sound.feedback(false));
+    });
     // Nouveau pseudo : on repart de zéro.
     effect(() => {
       this.username();

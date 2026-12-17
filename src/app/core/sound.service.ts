@@ -26,6 +26,18 @@ export class SoundService {
     else this.knock(0.1, 1);
   }
 
+  /** Réponse à un exercice : petit carillon montant (réussi) ou note grave (raté), avec une vibration sur téléphone. */
+  feedback(ok: boolean): void {
+    if (!this.enabled()) return;
+    if (ok) this.tone([660, 880, 1175], 0.08, 0.1);
+    else this.tone([220, 196], 0.1, 0.12);
+    try {
+      navigator.vibrate?.(ok ? 30 : [60, 60, 60]);
+    } catch {
+      /* vibration indisponible */
+    }
+  }
+
   private audio(): AudioContext | null {
     try {
       this.ctx ??= new AudioContext();
