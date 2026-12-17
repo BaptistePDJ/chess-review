@@ -1,7 +1,8 @@
-import { Component, ElementRef, HostListener, inject, output, viewChild } from '@angular/core';
+import { Component, ElementRef, HostListener, inject, output, signal, viewChild } from '@angular/core';
 import { BOARD_THEMES, BoardThemeService, UiTheme, UiThemeService } from '../../core/board-theme.service';
 import { EngineService } from '../../core/engine.service';
 import { PrefetchService } from '../../core/prefetch.service';
+import { ReviewService } from '../../core/review.service';
 import { SoundService } from '../../core/sound.service';
 import { BackupComponent } from '../backup/backup.component';
 
@@ -62,6 +63,14 @@ import { BackupComponent } from '../backup/backup.component';
         </select>
       </label>
 
+      <div class="row storage">
+        <span class="k">Stockage sur le téléphone
+          <small>{{ mb(usage().total) }} au total, dont {{ mb(usage().evals) }} d'analyses en cache ({{ usage().evalGames }} partie{{ usage().evalGames > 1 ? 's' : '' }})</small></span>
+        @if (usage().evalGames) {
+          <button (click)="clearCache()">{{ confirmClear() ? 'Confirmer' : 'Vider le cache' }}</button>
+        }
+      </div>
+
       <app-backup />
       <p class="about">Bilan de partie · analyse Stockfish sur ton téléphone · données de chess.com</p>
     </section>
@@ -83,6 +92,7 @@ import { BackupComponent } from '../backup/backup.component';
     .seg { display: flex; background: var(--panel); border-radius: 8px; padding: .15rem; gap: .15rem; }
     .seg button { background: transparent; border-color: transparent; padding: .35rem .6rem; font-size: .85rem; }
     .seg button.on { background: var(--accent); color: #1c2530; font-weight: 600; }
+    .storage button { flex: none; }
     .about { margin: 0; color: var(--muted); font-size: .75rem; text-align: center; }
   `],
 })
@@ -99,6 +109,24 @@ export class SettingsComponent {
     { id: 'dark', label: 'Sombre' }, { id: 'light', label: 'Clair' }, { id: 'auto', label: 'Auto' },
   ];
   depth = readDepth();
+  private reviews = inject(ReviewService);
+  usage = signal(this.reviews.storageUsage());
+  confirmClear = signal(false);
+
+  mb(bytes: number): string {
+    return !bytes ? '0 Ko' : bytes < 1e6 ? `${Math.max(1, Math.round(bytes / 1e3))} Ko` : `${(bytes / 1e6).toFixed(1).replace('.', ',')} Mo`;
+  }
+
+  /** Deux touchers : « Vider le cache » puis « Confirmer » (les analyses seront refaites à l'ouverture des parties). */
+  clearCache(): void {
+    if (!this.confirmClear()) {
+      this.confirmClear.set(true);
+      return;
+    }
+    this.reviews.clearEvalCache();
+    this.confirmClear.set(false);
+    this.usage.set(this.reviews.storageUsage());
+  }
   private panel = viewChild<ElementRef<HTMLElement>>('panel');
 
   constructor() {

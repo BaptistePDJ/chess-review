@@ -166,6 +166,43 @@ export class ReviewService {
     }
   }
 
+  /** Place occupée par les données de l'appli et par le cache des analyses (octets, UTF-16 : 2 par caractère). */
+  storageUsage(): { total: number; evals: number; evalGames: number } {
+    let total = 0;
+    let evals = 0;
+    let evalGames = 0;
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (!k?.startsWith('chess-review:')) continue;
+        const size = (k.length + (localStorage.getItem(k)?.length ?? 0)) * 2;
+        total += size;
+        if (k.startsWith('chess-review:evals:')) {
+          evals += size;
+          if (k !== 'chess-review:evals:index') evalGames++;
+        }
+      }
+    } catch {
+      /* stockage indisponible */
+    }
+    return { total, evals, evalGames };
+  }
+
+  /** Vide le cache des analyses (elles seront refaites à l'ouverture ; statistiques et exercices sont gardés). */
+  clearEvalCache(): void {
+    try {
+      const keys: string[] = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k?.startsWith('chess-review:evals:')) keys.push(k);
+      }
+      for (const k of keys) localStorage.removeItem(k);
+    } catch {
+      /* stockage indisponible */
+    }
+    this.cache.clear();
+  }
+
   /** Identifiants (URL) des parties dont une analyse est en cache. */
   analyzedIds(): Set<string> {
     try {
