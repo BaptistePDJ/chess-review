@@ -16,9 +16,9 @@ const VERSION = '2026-12-17';
         </header>
         <ul>
           <li><b>Analyse 2× plus rapide</b>, aperçu en 2 secondes, et tes dernières parties déjà analysées à l'ouverture</li>
-          <li><b>Bilan</b> : résumé en clair, tournant de la partie, « ⚠ Que menace l'adversaire ? », « 🎯 Retrouve un meilleur coup »</li>
-          <li><b>Progrès</b> : ton classement, ta semaine, ta précision par phase, par ouverture et selon l'heure</li>
-          <li><b>Entraînement</b> : tes ratés à revoir, problème du jour, série 🔥</li>
+          <li><b>Bilan</b> : résumé en clair, tournant de la partie, « ⚠ Que menace l'adversaire ? », « 🎯 Retrouve un meilleur coup », moteur à ton niveau</li>
+          <li><b>Progrès</b> : ton classement, ta semaine, ton score selon le niveau adverse, ta précision par phase</li>
+          <li><b>Entraînement</b> : tes ratés en révision espacée, problème du jour, série 🔥, tes sorties de théorie</li>
           <li><b>Confort</b> : hors ligne, tirer pour actualiser, thème clair, 5 échiquiers, sons, réglages ⚙</li>
         </ul>
         <button class="ok" (click)="dismiss()">C'est parti</button>
