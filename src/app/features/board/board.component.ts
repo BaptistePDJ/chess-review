@@ -67,6 +67,8 @@ export class BoardComponent implements AfterViewInit, OnDestroy {
   dests = input<Map<string, string[]>>(new Map());
   /** Flèche du meilleur coup du moteur (origine, destination). */
   arrow = input<[string, string] | null>(null);
+  /** Flèche rouge : menace de l'adversaire. */
+  threat = input<[string, string] | null>(null);
   /** Pastille d'évaluation affichée sur la case d'arrivée du dernier coup. */
   badge = input<{ square: string; cls: MoveClass } | null>(null);
   /** Émis quand l'utilisateur joue un coup sur l'échiquier. */
@@ -111,12 +113,17 @@ export class BoardComponent implements AfterViewInit, OnDestroy {
     const turn = this.fen().split(' ')[1] === 'w' ? 'white' : 'black';
     const last = this.lastMove();
     const arrow = this.arrow();
+    const threat = this.threat();
+    const shapes = [
+      ...(arrow ? [{ orig: arrow[0] as Key, dest: arrow[1] as Key, brush: 'green' }] : []),
+      ...(threat ? [{ orig: threat[0] as Key, dest: threat[1] as Key, brush: 'red' }] : []),
+    ];
     return {
       fen: this.fen(),
       orientation: this.orientation(),
       turnColor: turn,
       lastMove: (last ?? undefined) as [Key, Key] | undefined,
-      drawable: { autoShapes: arrow ? [{ orig: arrow[0] as Key, dest: arrow[1] as Key, brush: 'green' }] : [] },
+      drawable: { autoShapes: shapes },
       premovable: { enabled: false },
       movable: {
         free: false,

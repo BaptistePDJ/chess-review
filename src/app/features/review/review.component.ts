@@ -54,7 +54,7 @@ function formatEval(e: PositionEval | null | undefined): string {
           <app-eval-bar [win]="winNow()" [label]="evalLabel()" [orientation]="orientation()" />
           <app-board
             [fen]="fen()" [orientation]="orientation()" [lastMove]="lastMove()"
-            [interactive]="interactive()" [dests]="dests()" [arrow]="arrow()" [badge]="badge()" (moved)="onUserMove($event)" />
+            [interactive]="interactive()" [dests]="dests()" [arrow]="arrow()" [threat]="threatArrow()" [badge]="badge()" (moved)="onUserMove($event)" />
         </div>
 
         <header class="players">
@@ -193,6 +193,15 @@ function formatEval(e: PositionEval | null | undefined): string {
               } @else {
                 <button class="small" (click)="deepAnalyze()">🔍 Analyser cette position (3 lignes)</button>
               }
+              @if (threat(); as t) {
+                @if (t.fen === fen()) {
+                  <p class="threat" [class.none]="!t.arrow">{{ t.text }}</p>
+                } @else {
+                  <button class="small" (click)="showThreat()">⚠ Que menace l'adversaire ?</button>
+                }
+              } @else {
+                <button class="small" (click)="showThreat()">⚠ Que menace l'adversaire ?</button>
+              }
             </div>
           </div>
         }
@@ -324,6 +333,8 @@ function formatEval(e: PositionEval | null | undefined): string {
   styles: [`
     .study { background: none; border: none; padding: 0 .3rem; min-height: 0; color: var(--accent-ink); text-decoration: underline; font-size: .8rem; cursor: pointer; }
     .book-exit { color: var(--book); }
+    .threat { margin: .3rem 0 0; font-size: .85rem; color: var(--loss-ink); animation: fade-up 200ms ease-out; }
+    .threat.none { color: var(--muted); }
     .cc { color: var(--muted); font-size: .75rem; }
     .add-train { margin-left: .5rem; font-size: .78rem; padding: .2rem .5rem; min-height: 0; }
     .summary .card, .story, .moments { animation: fade-up 260ms ease-out both; }
@@ -629,6 +640,55 @@ export class ReviewComponent implements OnDestroy {
       this.deep.set({ fen, basePly: ex ? ex.basePly : basePly, depth, ev, lines });
     } catch (e) {
       if ((e as Error).name !== 'AbortError') this.error.set((e as Error).message || "L'analyse a échoué.");
+    }
+  }
+
+  // ---------- menace : le coup que jouerait l'adversaire s'il rejouait (« coup nul ») ----------
+  threat = signal<{ fen: string; text: string; arrow: [string, string] | null } | null>(null);
+  private threatCtrl?: AbortController;
+  threatArrow = computed(() => {
+    const t = this.threat();
+    return t && t.fen === this.fen() ? t.arrow : null;
+  });
+
+  async showThreat(): Promise<void> {
+    const fen = this.fen();
+    this.threatCtrl?.abort();
+    const ctrl = (this.threatCtrl = new AbortController());
+    const parts = fen.split(' ');
+    const them = parts[1] === 'w' ? 'b' : 'w';
+    const name = them === 'w' ? 'les Blancs' : 'les Noirs';
+    if (new Chess(fen).inCheck()) {
+      this.threat.set({ fen, arrow: null, text: 'Le roi est en échec : il faut d\'abord parer l\'échec.' });
+      return;
+    }
+    // Même position, mais c'est à l'adversaire de jouer (prise en passant impossible).
+    const nullFen = [parts[0], them, parts[2], '-', '0', parts[5] ?? '1'].join(' ');
+    this.threat.set({ fen, arrow: null, text: 'Recherche de la menace…' });
+    try {
+      const depth = 14;
+      const [now, ifThey] = await Promise.all([
+        this.reviews.evaluate(fen, depth, ctrl.signal, 1),
+        this.reviews.evaluate(nullFen, depth, ctrl.signal, 1),
+      ]);
+      if (ctrl.signal.aborted) return;
+      const sign = them === 'w' ? 1 : -1;
+      const gain = winPct(sign * ifThey.cp) - winPct(sign * now.cp);
+      const best = ifThey.bestMove;
+      if (!best || best.length < 4) {
+        this.threat.set({ fen, arrow: null, text: 'Aucune menace.' });
+        return;
+      }
+      const san = this.reviews.sanOf(nullFen, best);
+      const mate = ifThey.mate != null && Math.sign(ifThey.mate) === sign;
+      const text = mate
+        ? `⚠ Menace de mat : si ${name} pouvaient rejouer, ${Math.abs(ifThey.mate!) === 1 ? `${san} serait mat` : `${san} mènerait au mat en ${Math.abs(ifThey.mate!)} coups`}.`
+        : gain >= 12
+          ? `⚠ Menace : ${san} (flèche rouge). Si ${name} pouvaient rejouer, leurs chances de gain gagneraient ${Math.round(gain)} points.`
+          : `Pas de menace sérieuse. S'ils pouvaient rejouer, ${name} joueraient ${san}.`;
+      this.threat.set({ fen, arrow: mate || gain >= 12 ? [best.slice(0, 2), best.slice(2, 4)] : null, text });
+    } catch (e) {
+      if ((e as Error).name !== 'AbortError') this.threat.set({ fen, arrow: null, text: 'Impossible de calculer la menace.' });
     }
   }
 
@@ -1401,5 +1461,6 @@ export class ReviewComponent implements OnDestroy {
     this.ctrl?.abort();
     this.exploreCtrl?.abort();
     this.deepCtrl?.abort();
+    this.threatCtrl?.abort();
   }
 }
