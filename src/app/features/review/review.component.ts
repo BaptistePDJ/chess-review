@@ -66,6 +66,8 @@ function formatEval(e: PositionEval | null | undefined): string {
           <div class="explore">
             <div class="explore-head">
               <span><strong>Exploration</strong> depuis {{ baseLabel() }}</span>
+              <button class="toggle small-t" [class.on]="vsEngine()" (click)="vsEngine.set(!vsEngine())" [attr.aria-pressed]="vsEngine()"
+                      title="Stockfish répond à chacun de tes coups">🤖 Le moteur répond</button>
               <button class="primary" (click)="resume()">Reprendre</button>
             </div>
             @if (ex.moves.length) {
@@ -99,7 +101,9 @@ function formatEval(e: PositionEval | null | undefined): string {
             <button (click)="jumpMistake(1)" [disabled]="!keyPlies().length" title="Votre erreur suivante">Erreur ▶</button>
           </div>
           @if (!explore()) {
-            <p class="hint">Joue un coup sur l'échiquier pour explorer une variante.</p>
+            <p class="hint">Joue un coup sur l'échiquier pour explorer une variante
+              <button class="toggle small-t" [class.on]="vsEngine()" (click)="vsEngine.set(!vsEngine())" [attr.aria-pressed]="vsEngine()"
+                      title="Stockfish répond à chacun de tes coups">🤖 {{ vsEngine() ? 'le moteur répondra' : 'ou joue contre le moteur' }}</button></p>
           }
         }
 
@@ -265,6 +269,7 @@ function formatEval(e: PositionEval | null | undefined): string {
     .small { padding: .25rem .6rem; font-size: .82rem; min-height: 0; }
     .hint { color: var(--muted); font-size: .85rem; margin: 0; }
     .elo { font-size: 1.05rem; font-variant-numeric: tabular-nums; }
+    .small-t { padding: .2rem .6rem; font-size: .8rem; min-height: 0; margin-left: .3rem; }
     .toggle.on { background: var(--best); border-color: var(--best); color: #11161d; font-weight: 600; }
     .right { display: grid; gap: 1rem; }
     .explore { background: var(--panel); border: 1px solid var(--accent); border-radius: 8px; padding: .8rem; display: grid; gap: .6rem; }
@@ -328,6 +333,8 @@ export class ReviewComponent implements OnDestroy {
   private stats = inject(StatsService);
   depth = signal(readDepth());
   autoplay = signal(false);
+  /** Stockfish répond automatiquement aux coups joués en exploration. */
+  vsEngine = signal(false);
   /** Analyse complète en cours derrière l'aperçu rapide. */
   refining = signal<{ done: number; total: number } | null>(null);
   private autoTimer?: ReturnType<typeof setInterval>;
@@ -902,7 +909,34 @@ export class ReviewComponent implements OnDestroy {
     const evals = [...ex.evals.slice(0, ex.index + 1), null];
     this.explore.set({ ...ex, moves, evals, index: moves.length });
     this.sound.move(move.san);
-    void this.evaluateExplored(move, moves.length);
+    void this.evaluateExplored(move, moves.length).then(() => this.engineReply(move));
+  }
+
+  /** Mode « le moteur répond » : après le coup de l'utilisateur, Stockfish joue son meilleur coup. */
+  private async engineReply(after: ExploredMove): Promise<void> {
+    if (!this.vsEngine()) return;
+    // (les coups sont recopiés à chaque évaluation : on compare la position, pas l'objet)
+    const isLast = (e: ExploreState | null) => !!e && e.index === e.moves.length && e.moves[e.index - 1]?.fenAfter === after.fenAfter;
+    const ex = this.explore();
+    if (!ex || !isLast(ex)) return;
+    const ev = ex.evals[ex.index];
+    if (!ev?.bestMove) return;
+    await new Promise((res) => setTimeout(res, 250));
+    const cur = this.explore();
+    if (!cur || !isLast(cur)) return; // l'utilisateur a bougé entre-temps
+    let mv;
+    try {
+      mv = new Chess(after.fenAfter).move({ from: ev.bestMove.slice(0, 2), to: ev.bestMove.slice(2, 4), promotion: ev.bestMove[4] });
+    } catch {
+      return;
+    }
+    const reply: ExploredMove = {
+      san: mv.san, uci: ev.bestMove, from: mv.from, to: mv.to, color: mv.color,
+      fenBefore: after.fenAfter, fenAfter: mv.after, cls: 'best', bestSan: mv.san,
+    };
+    this.explore.set({ ...cur, moves: [...cur.moves, reply], evals: [...cur.evals, null], index: cur.moves.length + 1 });
+    this.sound.move(reply.san);
+    void this.evaluateExplored(reply, cur.moves.length + 1);
   }
 
   private async evaluateExplored(move: ExploredMove, idx: number): Promise<void> {
@@ -931,10 +965,11 @@ export class ReviewComponent implements OnDestroy {
     if (this.el.nativeElement.offsetParent === null) return; // onglet masqué
     const tag = (e.target as HTMLElement | null)?.tagName;
     if (tag === 'INPUT' || tag === 'SELECT') return;
+    if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) e.preventDefault(); // pas de défilement de la page
     if (e.key === 'ArrowLeft') this.navBy(-1);
     else if (e.key === 'ArrowRight') this.navBy(1);
-    else if (e.key === 'Home') this.nav(0);
-    else if (e.key === 'End') this.nav(999);
+    else if (e.key === 'Home') { this.stopAutoplay(); this.nav(0); }
+    else if (e.key === 'End') { this.stopAutoplay(); this.nav(999); }
     else if (e.key === 'Escape') this.resume();
     else if (e.key === ' ' && tag !== 'BUTTON') {
       e.preventDefault();
