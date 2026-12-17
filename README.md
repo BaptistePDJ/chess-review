@@ -100,6 +100,8 @@ précision, gaffes, résultat, cadence, ouverture (famille du livre ou en-tête 
 (ouverture = 10 premiers coups de chaque camp, finale = 6 pièces ou moins hors rois et pions, milieu de jeu sinon ;
 moyenne des précisions par coup, formule Lichess).
 - « Analyser N parties » : analyse rapide (profondeur 12) des parties chargées pas encore analysées
+- Courbe du classement chess.com par cadence, tirée des parties chargées (visible même sans analyse) : dernier
+  classement, évolution sur la période, glisser sur la courbe pour voir chaque partie
 - Tuiles (précision moyenne et tendance sur les 10 dernières, gaffes par partie, score), courbe de précision partie
   après partie (touche un point pour ouvrir la partie), phase la plus faible, tableaux par cadence et par ouverture
 - « Après la théorie » : évolution moyenne de tes chances dans les 5 coups qui suivent la sortie du livre, coup moyen

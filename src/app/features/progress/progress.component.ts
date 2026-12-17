@@ -3,6 +3,7 @@ import { ChessComGame, outcomeFor } from '../../core/models';
 import { OpeningBookService } from '../../core/opening-book.service';
 import { ReviewService } from '../../core/review.service';
 import { GameStat, PHASE_LABELS, Phase, StatsService } from '../../core/stats.service';
+import { RatingChartComponent } from './rating-chart.component';
 
 const CLASS_LABELS: Record<string, string> = { bullet: 'Bullet', blitz: 'Blitz', rapid: 'Rapide', daily: 'Par jour', classical: 'Classique' };
 const OUTCOME_LABELS = { win: 'Victoire', draw: 'Nulle', loss: 'Défaite' } as const;
@@ -17,6 +18,7 @@ const mean = (a: number[]) => (a.length ? a.reduce((s, x) => s + x, 0) / a.lengt
 @Component({
   selector: 'app-progress',
   standalone: true,
+  imports: [RatingChartComponent],
   template: `
     <div class="batch">
       @if (batch(); as b) {
@@ -47,6 +49,8 @@ const mean = (a: number[]) => (a.length ? a.reduce((s, x) => s + x, 0) / a.lengt
         </div>
       }
     </div>
+
+    <app-rating-chart [games]="games()" [username]="username()" />
 
     @if (stats().length < 2) {
       <div class="empty">
