@@ -1,6 +1,8 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { ChessComGame } from './models';
+import { OpeningBookService } from './opening-book.service';
 import { ReviewService } from './review.service';
+import { StatsService } from './stats.service';
 
 const KEY = 'chess-review:prefetch';
 const DEPTH_KEY = 'chess-review:depth';
@@ -10,13 +12,18 @@ function readDepth(): number {
   return [12, 14, 16, 18, 20].includes(d) ? d : 16;
 }
 
+const MAX_GAMES = 3;
+
 /**
- * Pré-analyse en arrière-plan de la dernière partie jouée (moins de 48 h) : quand on l'ouvre, le bilan est instantané.
- * Annulée dès qu'un bilan s'ouvre (les positions déjà évaluées restent en mémoire et servent quand même).
+ * Pré-analyse en arrière-plan des dernières parties jouées (jusqu'à 3, de moins de 48 h) : quand on les ouvre, le bilan
+ * est instantané, et l'onglet Progrès les compte déjà. Annulée dès qu'un bilan s'ouvre (les positions déjà évaluées
+ * restent en mémoire et servent quand même).
  */
 @Injectable({ providedIn: 'root' })
 export class PrefetchService {
   private reviews = inject(ReviewService);
+  private stats = inject(StatsService);
+  private book = inject(OpeningBookService);
   private ctrl?: AbortController;
   private timer?: ReturnType<typeof setTimeout>;
 
@@ -34,25 +41,36 @@ export class PrefetchService {
     if (!on) this.cancel();
   }
 
-  /** Lance (après un court délai) la pré-analyse de la partie la plus récente si elle n'est pas déjà en cache. */
-  schedule(games: ChessComGame[], onDone: () => void, delay = 2500): void {
+  /** Lance (après un court délai) la pré-analyse des parties récentes qui ne sont pas déjà en cache. */
+  schedule(games: ChessComGame[], username: string, onDone: () => void, delay = 2500): void {
     this.cancel();
     if (!this.enabled()) return;
-    const g = games[0];
     const depth = readDepth();
-    if (!g?.pgn || g.end_time * 1000 < Date.now() - 48 * 3600_000 || this.reviews.hasCached(g.url, depth)) return;
+    const since = Date.now() - 48 * 3600_000;
+    const todo = games
+      .slice(0, 10)
+      .filter((g) => g.pgn && g.end_time * 1000 >= since && !this.reviews.hasCached(g.url, depth))
+      .slice(0, MAX_GAMES);
+    if (!todo.length) return;
     const ctrl = (this.ctrl = new AbortController());
     this.timer = setTimeout(async () => {
-      if (ctrl.signal.aborted || document.hidden) return;
-      this.running.set(g.url);
-      try {
-        await this.reviews.analyze(g.pgn, depth, () => {}, ctrl.signal, g.url);
-        if (!ctrl.signal.aborted) onDone();
-      } catch {
-        /* annulée ou moteur indisponible : le bilan se fera à l'ouverture */
-      } finally {
-        if (this.ctrl === ctrl) this.running.set(null);
+      for (const g of todo) {
+        if (ctrl.signal.aborted || document.hidden) break;
+        this.running.set(g.url);
+        try {
+          const r = await this.reviews.analyze(g.pgn, depth, () => {}, ctrl.signal, g.url);
+          if (ctrl.signal.aborted) break;
+          // Statistiques de l'onglet Progrès (ouverture reconnue si le livre est chargé).
+          await this.book.load().catch(() => {});
+          const id = this.book.ready() ? this.book.identify(r.fens) : null;
+          const me = username.toLowerCase();
+          if (g.white.username.toLowerCase() === me || g.black.username.toLowerCase() === me) this.stats.record(g, r, username, depth, id?.entry.family, id?.ply);
+          onDone();
+        } catch {
+          break; // annulée ou moteur indisponible : le bilan se fera à l'ouverture
+        }
       }
+      if (this.ctrl === ctrl) this.running.set(null);
     }, delay);
   }
 

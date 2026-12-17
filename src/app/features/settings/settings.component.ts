@@ -51,7 +51,7 @@ import { BackupComponent } from '../backup/backup.component';
       </label>
 
       <label class="row">
-        <span class="k">Pré-analyser ta dernière partie <small>(bilan instantané à l'ouverture)</small></span>
+        <span class="k">Pré-analyser tes dernières parties <small>(bilan instantané à l'ouverture)</small></span>
         <input type="checkbox" [checked]="prefetch.enabled()" (change)="prefetch.setEnabled($any($event.target).checked)" />
       </label>
 

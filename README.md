@@ -112,7 +112,7 @@ moyenne des précisions par coup, formule Lichess).
 - « Après la théorie » : évolution moyenne de tes chances dans les 5 coups qui suivent la sortie du livre, coup moyen
   de sortie et part des parties où c'est toi qui en sors le premier
 - Précision selon le moment de la journée (matin, après-midi, soirée, nuit), avec ton meilleur créneau
-- ⚙ Réglages (en-tête) : apparence, échiquier, sons et vibrations, précision, pré-analyse de la dernière partie, moteurs en parallèle, et « Sauvegarder ou transférer mes données » : copie (ou télécharge) un JSON de toutes les données de l'appli hors caches
+- ⚙ Réglages (en-tête) : apparence, échiquier, sons et vibrations, précision, pré-analyse des dernières parties, moteurs en parallèle, et « Sauvegarder ou transférer mes données » : copie (ou télécharge) un JSON de toutes les données de l'appli hors caches
   recalculables (statistiques, ratés, répétition des ouvertures, réglages), et le restaure depuis un collage ou un fichier
 
 ## Fidélité de l'analyse (précision, barre d'évaluation, Elo)
@@ -198,8 +198,9 @@ Cinq thèmes d'échiquier et sons de coups dans les réglages du bilan.
   sans réseau, la liste enregistrée reste consultable (bandeau « Hors ligne » avec « Réessayer »)
 - Tirer la liste vers le bas (en haut de page) pour l'actualiser
 - Recherche par adversaire ou par ouverture, filtres par cadence, résultat et « À analyser »
-- Pré-analyse : la dernière partie (jouée il y a moins de 48 h) est analysée en arrière-plan après le chargement
-  (étiquette « Analyse… ») ; son bilan s'ouvre ensuite instantanément. Désactivable dans les Réglages
+- Pré-analyse : les 3 dernières parties (jouées il y a moins de 48 h) sont analysées en arrière-plan après le chargement
+  (étiquette « Analyse… ») ; leur bilan s'ouvre ensuite instantanément et l'onglet Progrès les compte déjà.
+  Désactivable dans les Réglages
 - Raccourcis en tête de liste : reprendre le dernier bilan ouvert, exercices ratés à revoir
 
 ## Pistes suivantes

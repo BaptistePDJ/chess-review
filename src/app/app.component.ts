@@ -470,8 +470,8 @@ export class AppComponent {
       this.storage('set', name);
       this.chesscom.saveGames(name, fresh);
       this.listVersion.update((v) => v + 1);
-      // Dernière partie pré-analysée en arrière-plan : son bilan s'ouvrira instantanément.
-      if (!this.selected()) this.prefetch.schedule(fresh, () => this.listVersion.update((v) => v + 1));
+      // Dernières parties pré-analysées en arrière-plan : leur bilan s'ouvrira instantanément.
+      if (!this.selected()) this.prefetch.schedule(fresh, name, () => this.listVersion.update((v) => v + 1));
       if (!fresh.length) this.error.set('Aucune partie d’échecs standard trouvée sur les 2 derniers mois.');
     } catch (e) {
       if (token !== this.searchToken) return;
