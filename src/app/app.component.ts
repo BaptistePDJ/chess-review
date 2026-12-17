@@ -21,13 +21,13 @@ type Tab = 'games' | 'training' | 'openings' | 'progress';
   imports: [GameListComponent, OpeningsComponent, PgnImportComponent, ProgressComponent, ReviewComponent, SettingsComponent, TrainingComponent, WhatsNewComponent],
   template: `
     @if (settingsOpen()) {
-      @defer { <app-settings (close)="settingsOpen.set(false)" /> }
+      @defer { <app-settings (close)="closeSettings()" /> }
     }
     <main [class.reviewing]="!!selected()">
       <header class="top">
         <h1><span class="logo" aria-hidden="true">♞&#xFE0E;</span>Bilan de partie
           <button class="ui-toggle" (click)="ui.cycle()" [title]="uiLabel()" [attr.aria-label]="uiLabel()">{{ uiIcon() }}</button>
-          <button class="ui-toggle" (click)="settingsOpen.set(true)" title="Réglages" aria-label="Réglages">⚙︎</button></h1>
+          <button class="ui-toggle" (click)="openSettings()" title="Réglages" aria-label="Réglages">⚙︎</button></h1>
         <div class="search">
           <input #u placeholder="Pseudo chess.com" [value]="username()" (keydown.enter)="search(u.value)" aria-label="Pseudo chess.com"
                  autocapitalize="none" autocomplete="off" spellcheck="false" enterkeyhint="search" />
@@ -330,7 +330,27 @@ export class AppComponent {
     else this.closeReview();
   }
 
+  /** Réglages : une entrée d'historique, pour que le bouton « retour » d'Android ferme le panneau. */
+  openSettings(): void {
+    if (this.settingsOpen()) return;
+    history.pushState({ ...(history.state ?? {}), settings: true }, '');
+    this.settingsOpen.set(true);
+  }
+
+  closeSettings(): void {
+    if (history.state?.settings) history.back();
+    else this.settingsOpen.set(false);
+  }
+
   @HostListener('window:popstate')
+  onPopState(): void {
+    if (this.settingsOpen()) {
+      this.settingsOpen.set(false);
+      return;
+    }
+    this.closeReview();
+  }
+
   closeReview(): void {
     if (!this.selected()) return;
     this.selected.set(null);
