@@ -75,6 +75,14 @@ function shuffle<T>(a: T[]): T[] {
             }
           </div>
         }
+        @if (faults(); as f) {
+          <div class="faults">
+            <h3>Tes fautes typiques <small class="muted">(sur {{ f.total }} erreurs et gaffes repérées)</small></h3>
+            @for (k of f.kinds; track k.kind) {
+              <div class="fault"><span>{{ k.label }}</span><span class="fbar"><i [style.width.%]="k.pct"></i></span><b>{{ k.pct }}&nbsp;%</b></div>
+            }
+          </div>
+        }
         <p class="muted">
           « Rapide » suffit pour s'entraîner et se fait en quelques minutes ; les niveaux supérieurs fiabilisent le meilleur
           coup au prix d'une analyse plus longue. Les parties déjà analysées sont gardées en cache : la fois suivante est
@@ -179,6 +187,12 @@ function shuffle<T>(a: T[]): T[] {
     }
   `,
   styles: [`
+    .faults { display: grid; gap: .35rem; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: .7rem .8rem; }
+    .faults h3 { margin: 0 0 .2rem; font-size: .95rem; } .faults h3 small { font-weight: 400; font-size: .75rem; }
+    .fault { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 6rem) 2.8rem; gap: .5rem; align-items: center; font-size: .82rem; }
+    .fault b { text-align: right; }
+    .fbar { height: .55rem; background: var(--panel-2); border-radius: 4px; overflow: hidden; }
+    .fbar i { display: block; height: 100%; background: var(--mistake, #e58f2a); border-radius: 4px; }
     .streak { margin: 0 0 .4rem; font-size: .9rem; color: var(--muted); } .streak b { color: var(--accent-ink); font-size: 1.05rem; }
     :host { display: block; }
     app-daily-puzzle { display: block; margin-top: 1rem; }
@@ -538,6 +552,14 @@ export class TrainingComponent implements OnDestroy {
 
   /** Ratés à revoir maintenant (révision espacée : les autres reviendront plus tard). */
   dueMissed = computed(() => this.missed().filter((p) => isDue(p)));
+  /** Répartition des fautes repérées par type (à partir de 5), relue après chaque recherche et chaque révision. */
+  faults = computed(() => {
+    this.missed();
+    if (this.phase() !== 'idle' || !this.username()) return null;
+    const kinds = this.training.faultProfile(this.username());
+    const total = kinds.reduce((a, k) => a + k.n, 0);
+    return total >= 5 ? { total, kinds } : null;
+  });
   nextDue = computed(() => {
     const next = Math.min(...this.missed().map((p) => p.due ?? 0));
     const days = Math.max(1, Math.round((next - Date.now()) / 86_400_000));

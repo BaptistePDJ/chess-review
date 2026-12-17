@@ -171,3 +171,30 @@ export function explainAttempt(p: AttemptCtx): string[] {
   if (loss <= -2) lines.push(`Dans la suite principale du moteur, vous perdez environ ${-loss} points de matériel.`);
   return lines;
 }
+
+export type FaultKind = 'mate-allowed' | 'mate-missed' | 'hung' | 'unprotected' | 'other';
+export const FAULT_LABELS: Record<FaultKind, string> = {
+  'mate-allowed': 'Mat permis',
+  'mate-missed': 'Mat manqué',
+  hung: 'Pièce jouée laissée en prise',
+  unprotected: 'Autre pièce laissée sans défense',
+  other: 'Mauvais plan ou tactique manquée',
+};
+
+/** Type de faute (pour repérer tes fautes typiques) : d'après la meilleure réponse adverse au coup joué. */
+export function faultKind(p: { fen: string; color: Side; playedUci: string; evalBefore: PositionEval; evalAfterPlayed: PositionEval }): FaultKind {
+  const after = moverMate(p.evalAfterPlayed, p.color);
+  if (after !== null && after < 0) return 'mate-allowed';
+  const before = moverMate(p.evalBefore, p.color);
+  if (before !== null && before > 0) return 'mate-missed';
+  const reply = p.evalAfterPlayed.bestMove;
+  if (!reply) return 'other';
+  try {
+    const d = describe(p.fen, p.playedUci);
+    const r = describe(d.after, reply);
+    if (r.captured && VALUE[r.captured] >= 3) return r.to === d.to ? 'hung' : 'unprotected';
+  } catch {
+    /* coup illisible */
+  }
+  return 'other';
+}

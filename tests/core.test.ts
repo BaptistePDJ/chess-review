@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { gameAccuracy, moveAccuracy } from '../src/app/core/accuracy';
 import { ratingFromAcpl } from '../src/app/core/elo';
-import { explainAttempt } from '../src/app/core/explain';
+import { explainAttempt, faultKind } from '../src/app/core/explain';
 import { ChessComGame, PositionEval, outcomeFor } from '../src/app/core/models';
 import { parsePgnText } from '../src/app/core/pgn-import';
 import { EngineService } from '../src/app/core/engine.service';
@@ -154,4 +154,13 @@ test('repertoireOf : premiers coups avec les Blancs et réponses avec les Noirs'
   const rep = repertoireOf([g(true, 'e4 e5', 'win'), g(true, 'e4 c5', 'loss'), g(true, 'd4 d5', 'win'), g(false, 'e4 c5', 'win'), g(false, 'e4 e6', 'loss'), g(false, 'd4 Nf6', 'win')], 'me');
   assert.deepEqual(rep.white, [{ move: 'e4', n: 2, score: 50 }, { move: 'd4', n: 1, score: 100 }]);
   assert.deepEqual(rep.black.map((b) => [b.vs, b.n, b.replies.map((r) => r.move)]), [['e4', 2, ['c5', 'e6']], ['d4', 1, ['Nf6']]]);
+});
+
+test('faultKind : pièce jouée laissée en prise, mat permis', () => {
+  // Après 1. e4 e5 2. Nf3 : 2... Qh4?? laisse la dame au cavalier.
+  const fen = 'rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2';
+  const ev = (cp: number, bestMove: string, mate: number | null = null) => ({ cp, mate, bestMove });
+  assert.equal(faultKind({ fen, color: 'b', playedUci: 'd8h4', evalBefore: ev(30, 'b8c6'), evalAfterPlayed: ev(900, 'f3h4') }), 'hung');
+  assert.equal(faultKind({ fen, color: 'b', playedUci: 'f7f6', evalBefore: ev(30, 'b8c6'), evalAfterPlayed: ev(10000, 'f3e5', 3) }), 'mate-allowed');
+  assert.equal(faultKind({ fen, color: 'b', playedUci: 'a7a6', evalBefore: ev(30, 'b8c6'), evalAfterPlayed: ev(80, 'd2d4') }), 'other');
 });

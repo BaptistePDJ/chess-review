@@ -1,5 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { Chess } from 'chess.js';
+import { FAULT_LABELS, FaultKind, faultKind } from './explain';
 import { ChessComService } from './chesscom.service';
 import { ChessComGame, PositionEval, Side, TrainingProblem } from './models';
 import { ReviewService, winPct } from './review.service';
@@ -129,6 +130,33 @@ export class TrainingService {
       }),
     );
     return built.filter((p): p is TrainingProblem => p !== null);
+  }
+
+  /**
+   * Fautes typiques du joueur : toutes ses erreurs et gaffes déjà repérées (analyses en cache, tous niveaux, et ratés
+   * ajoutés depuis les bilans), classées par type.
+   */
+  faultProfile(username: string): { kind: FaultKind; label: string; n: number; pct: number }[] {
+    const seen = new Map<string, TrainingProblem>();
+    for (const preset of TRAINING_PRESETS) {
+      for (const list of Object.values(this.loadCache(username, preset))) for (const p of list) seen.set(p.id, p);
+    }
+    try {
+      for (const p of JSON.parse(localStorage.getItem(`chess-review:training:missed:${username}`) ?? '[]') as TrainingProblem[]) {
+        if (p.evalAfterPlayed) seen.set(p.id, p);
+      }
+    } catch {
+      /* liste illisible : ignorée */
+    }
+    const counts = new Map<FaultKind, number>();
+    for (const p of seen.values()) {
+      const k = faultKind(p);
+      counts.set(k, (counts.get(k) ?? 0) + 1);
+    }
+    const total = seen.size;
+    return [...counts.entries()]
+      .map(([kind, n]) => ({ kind, label: FAULT_LABELS[kind], n, pct: Math.round((n / total) * 100) }))
+      .sort((a, b) => b.n - a.n);
   }
 
   // --- cache local (évite de ré-analyser les parties déjà traitées) ---
