@@ -32,6 +32,8 @@ function openingOf(pgn: string): string {
           <button [class.on]="outcome() === o.key" [class]="o.key" (click)="outcome.set(outcome() === o.key ? '' : o.key)">{{ o.label }}</button>
         }
         <button [class.on]="onlyNew()" (click)="onlyNew.set(!onlyNew())" title="Parties pas encore analysées">À analyser</button>
+        <button class="side" [class.on]="side() === 'w'" (click)="side.set(side() === 'w' ? '' : 'w')" aria-label="Avec les Blancs" title="Avec les Blancs">♔</button>
+        <button class="side" [class.on]="side() === 'b'" (click)="side.set(side() === 'b' ? '' : 'b')" aria-label="Avec les Noirs" title="Avec les Noirs">♚</button>
       </div>
     </div>
 
@@ -99,6 +101,7 @@ function openingOf(pgn: string): string {
     @keyframes pulse { 50% { opacity: .45; } }
     .tag.dim { background: var(--panel-2); color: var(--muted); }
     .more { justify-self: center; margin-top: .4rem; }
+    .chips .side { font-size: 1rem; line-height: 1; padding-inline: .55rem; }
     .chips .win.on { background: var(--best); border-color: var(--best); color: #11161d; }
     .chips .loss.on { background: var(--blunder); border-color: var(--blunder); color: #fff; }
     .chips .draw.on { background: var(--good); border-color: var(--good); color: #11161d; }
@@ -133,6 +136,7 @@ export class GameListComponent {
 
   query = signal('');
   onlyNew = signal(false);
+  side = signal<'' | 'w' | 'b'>('');
 
   private filtered = computed(() => {
     const q = this.query().trim().toLowerCase();
@@ -142,6 +146,7 @@ export class GameListComponent {
       (g) =>
         (!this.cadence() || g.time_class === this.cadence()) &&
         (!this.outcome() || outcomeFor(g, this.username()) === this.outcome()) &&
+        (!this.side() || (g.white.username.toLowerCase() === this.username()) === (this.side() === 'w')) &&
         (!q || g.white.username.toLowerCase().includes(q) || g.black.username.toLowerCase().includes(q) ||
           openingOf(g.pgn).toLowerCase().includes(q)) &&
         (!done || !(done.has(g.url) || this.statsService.has(g.url, this.username()))),
@@ -149,7 +154,10 @@ export class GameListComponent {
   });
 
   stats = computed(() => {
-    const list = this.games().filter((g) => !this.cadence() || g.time_class === this.cadence());
+    const list = this.games().filter(
+      (g) => (!this.cadence() || g.time_class === this.cadence()) &&
+        (!this.side() || (g.white.username.toLowerCase() === this.username()) === (this.side() === 'w')),
+    );
     if (!list.length) return null;
     const s = { win: 0, draw: 0, loss: 0 };
     for (const g of list) s[outcomeFor(g, this.username())]++;

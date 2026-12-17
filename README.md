@@ -207,7 +207,8 @@ Cinq thèmes d'échiquier et sons de coups dans les réglages du bilan.
 - Les 120 dernières parties sont gardées sur le téléphone : affichage instantané au lancement, puis actualisation ;
   sans réseau, la liste enregistrée reste consultable (bandeau « Hors ligne » avec « Réessayer »)
 - Tirer la liste vers le bas (en haut de page) pour l'actualiser
-- Recherche par adversaire ou par ouverture, filtres par cadence, résultat et « À analyser »
+- Recherche par adversaire ou par ouverture, filtres par cadence, résultat, « À analyser » et couleur (♔ / ♚ ; le bilan
+  V/N/D suit la cadence et la couleur choisies)
 - Pré-analyse : les 3 dernières parties (jouées il y a moins de 48 h) sont analysées en arrière-plan après le chargement
   (étiquette « Analyse… ») ; leur bilan s'ouvre ensuite instantanément et l'onglet Progrès les compte déjà.
   Désactivable dans les Réglages
