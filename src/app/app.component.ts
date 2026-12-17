@@ -29,7 +29,12 @@ type Tab = 'games' | 'training' | 'openings' | 'progress';
         </div>
       </header>
 
-      @if (error()) { <p class="error">{{ error() }}</p> }
+      @if (error()) {
+        <p class="error">{{ error() }} @if (username() || lastTried()) { <button class="link" (click)="retry()">Réessayer</button> }</p>
+      }
+      @if (offline() && !selected()) {
+        <p class="offline">Hors ligne : affichage des parties enregistrées. <button class="link" (click)="refresh()">Réessayer</button></p>
+      }
 
       <nav class="tabs" aria-label="Sections">
         <button [class.on]="tab() === 'games'" (click)="setTab('games')">Parties</button>
@@ -42,6 +47,7 @@ type Tab = 'games' | 'training' | 'openings' | 'progress';
         <div [hidden]="!!selected()" class="pane">
           <app-pgn-import [username]="username()" (pick)="openImported($event)" />
           @if (games().length) {
+            @if (loading()) { <p class="sync" role="status">Actualisation des parties…</p> }
             <app-game-list [games]="games()" [username]="username()" [version]="listVersion()"
                            [canLoadMore]="monthsLoaded() < archiveTotal()" [loadingMore]="loadingMore()"
                            (pick)="openGame($event)" (more)="loadMore()" />
@@ -135,6 +141,9 @@ type Tab = 'games' | 'training' | 'openings' | 'progress';
     .primary { background: var(--accent); border-color: var(--accent); color: #1c2530; font-weight: 600; }
     .back { justify-self: start; }
     .muted { color: var(--muted); } .error { color: var(--blunder); }
+    .offline { color: var(--inaccuracy, #f0c15c); font-size: .9rem; }
+    .link { background: none; border: none; padding: 0 .2rem; min-height: 0; color: var(--accent); text-decoration: underline; cursor: pointer; font: inherit; }
+    .sync { margin: 0; font-size: .82rem; color: var(--muted); }
     @media (max-width: 600px) {
       main { padding: .8rem .7rem 2rem; gap: .8rem; }
       h1 { font-size: 1.4rem; }
@@ -161,6 +170,9 @@ export class AppComponent {
   reviewUser = signal('');
   loading = signal(false);
   error = signal('');
+  /** Vrai quand chess.com est injoignable et qu'on affiche les parties enregistrées. */
+  offline = signal(false);
+  lastTried = signal('');
   tab = signal<Tab>('games');
   /** Les onglets lourds ne sont créés qu'à la première visite, puis conservés. */
   visited = signal({ openings: false, progress: false });
@@ -249,21 +261,46 @@ export class AppComponent {
   async search(raw: string): Promise<void> {
     const name = raw.trim().toLowerCase();
     if (!name) return;
-    this.loading.set(true);
+    this.lastTried.set(name);
     this.error.set('');
+    this.offline.set(false);
     this.selected.set(null);
+    // Les parties enregistrées s'affichent tout de suite ; la liste est rafraîchie en arrière-plan.
+    const cached = this.chesscom.cachedGames(name);
+    if (cached.length) {
+      this.username.set(name);
+      this.games.set(cached);
+    } else if (name !== this.username()) {
+      this.games.set([]);
+    }
+    this.loading.set(true);
     try {
-      this.games.set(await this.chesscom.recentGames(name, 2));
+      const fresh = await this.chesscom.recentGames(name, 2);
+      this.games.set(fresh);
       this.monthsLoaded.set(2);
       this.archiveTotal.set(await this.chesscom.archiveCount(name));
       this.username.set(name);
       this.storage('set', name);
-      if (!this.games().length) this.error.set('Aucune partie d’échecs standard trouvée sur les 2 derniers mois.');
+      this.chesscom.saveGames(name, fresh);
+      this.listVersion.update((v) => v + 1);
+      if (!fresh.length) this.error.set('Aucune partie d’échecs standard trouvée sur les 2 derniers mois.');
     } catch (e) {
-      this.games.set([]);
-      this.error.set(e instanceof HttpErrorResponse && e.status === 404 ? 'Utilisateur introuvable.' : 'Impossible de contacter chess.com.');
+      if (cached.length) {
+        this.offline.set(true);
+      } else {
+        this.games.set([]);
+        this.error.set(e instanceof HttpErrorResponse && e.status === 404 ? 'Utilisateur introuvable.' : 'Impossible de contacter chess.com. Vérifie ta connexion.');
+      }
     } finally {
       this.loading.set(false);
     }
+  }
+
+  retry(): void {
+    void this.search(this.lastTried() || this.username());
+  }
+
+  refresh(): void {
+    if (this.username()) void this.search(this.username());
   }
 }

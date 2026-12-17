@@ -19,6 +19,8 @@ function openingOf(pgn: string): string {
   standalone: true,
   template: `
     <div class="filters" role="toolbar" aria-label="Filtrer les parties">
+      <input class="q" type="search" placeholder="Adversaire ou ouverture…" [value]="query()" (input)="query.set($any($event.target).value)"
+             aria-label="Rechercher un adversaire ou une ouverture" autocapitalize="none" autocomplete="off" spellcheck="false" />
       <div class="chips">
         <button [class.on]="cadence() === ''" (click)="cadence.set('')">Toutes <small>{{ games().length }}</small></button>
         @for (c of cadences(); track c.key) {
@@ -66,6 +68,7 @@ function openingOf(pgn: string): string {
   styles: [`
     :host { display: grid; gap: .4rem; }
     .filters { display: grid; gap: .4rem; margin-bottom: .2rem; }
+    .q { width: 100%; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: .5rem .7rem; }
     .chips { display: flex; gap: .35rem; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
     .chips button { flex: none; padding: .3rem .75rem; border-radius: 999px; font-size: .85rem; min-height: 2.1rem; }
     .chips button small { color: var(--muted); margin-left: .2rem; }
@@ -117,11 +120,18 @@ export class GameListComponent {
     return [...n.entries()].map(([key, count]) => ({ key, label: CLASS_LABELS[key] ?? key, n: count }));
   });
 
-  private filtered = computed(() =>
-    this.games().filter(
-      (g) => (!this.cadence() || g.time_class === this.cadence()) && (!this.outcome() || outcomeFor(g, this.username()) === this.outcome()),
-    ),
-  );
+  query = signal('');
+
+  private filtered = computed(() => {
+    const q = this.query().trim().toLowerCase();
+    return this.games().filter(
+      (g) =>
+        (!this.cadence() || g.time_class === this.cadence()) &&
+        (!this.outcome() || outcomeFor(g, this.username()) === this.outcome()) &&
+        (!q || g.white.username.toLowerCase().includes(q) || g.black.username.toLowerCase().includes(q) ||
+          openingOf(g.pgn).toLowerCase().includes(q)),
+    );
+  });
 
   stats = computed(() => {
     const list = this.games().filter((g) => !this.cadence() || g.time_class === this.cadence());

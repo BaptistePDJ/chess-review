@@ -19,6 +19,30 @@ export class ChessComService {
       .sort((a, b) => b.end_time - a.end_time);
   }
 
+  /** Dernières parties enregistrées sur le téléphone (affichage instantané au lancement, et hors ligne). */
+  cachedGames(username: string): ChessComGame[] {
+    try {
+      return JSON.parse(localStorage.getItem(this.cacheKey(username)) ?? '[]');
+    } catch {
+      return [];
+    }
+  }
+
+  saveGames(username: string, games: ChessComGame[]): void {
+    const slim = games.slice(0, 120).map(({ url, pgn, rules, time_class, time_control, end_time, rated, white, black, accuracies }) =>
+      ({ url, pgn, rules, time_class, time_control, end_time, rated, white, black, accuracies }));
+    try {
+      localStorage.setItem(this.cacheKey(username), JSON.stringify(slim));
+    } catch {
+      // Stockage plein : on garde au moins les 40 plus récentes.
+      try { localStorage.setItem(this.cacheKey(username), JSON.stringify(slim.slice(0, 40))); } catch { /* tant pis */ }
+    }
+  }
+
+  private cacheKey(username: string): string {
+    return `chess-review:games:${username.toLowerCase()}`;
+  }
+
   /** Nombre de mois d'archives disponibles. */
   async archiveCount(username: string): Promise<number> {
     return (await this.archives(username)).length;
