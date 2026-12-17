@@ -261,8 +261,9 @@ function mainFrom(node: BookNode): string[] {
     .seg button:first-child { border-radius: 6px 0 0 6px; }
     .seg button:last-child { border-radius: 0 6px 6px 0; border-left: 0; }
     @media (max-width: 600px) {
-      .fam-actions { display: grid; grid-template-columns: auto 1fr 1fr; width: 100%; }
-      .fam-actions > button { padding-inline: .4rem; }
+      .fam-actions { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr); width: 100%; }
+      .fam { min-width: 0; }
+      .fam-actions > button { padding-inline: .4rem; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     }
     .mine { display: grid; gap: .5rem; margin-top: .8rem; }
     .mine h3 { margin: 0; font-size: .95rem; }

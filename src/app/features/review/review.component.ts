@@ -327,8 +327,8 @@ function formatEval(e: PositionEval | null | undefined): string {
     .actions > * { font-size: .9rem; text-align: center; }
     .ext { display: inline-flex; align-items: center; justify-content: center; padding: .5rem .9rem; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); color: inherit; text-decoration: none; }
     .layout { display: grid; grid-template-columns: minmax(0, 560px) minmax(280px, 1fr); gap: 1.5rem; align-items: start; }
-    @media (max-width: 860px) { .layout { grid-template-columns: 1fr; } }
-    .left { display: grid; gap: .6rem; }
+    @media (max-width: 860px) { .layout { grid-template-columns: minmax(0, 1fr); } }
+    .left { display: grid; grid-template-columns: minmax(0, 1fr); gap: .6rem; min-width: 0; }
     .opening { margin: 0; font-size: .9rem; }
     .board-row { display: grid; grid-template-columns: 1.5rem minmax(0, 1fr); gap: .5rem; align-items: stretch; }
     .players { display: flex; justify-content: space-between; align-items: center; gap: .6rem; font-weight: 600; min-height: 1.9rem; }
@@ -342,8 +342,9 @@ function formatEval(e: PositionEval | null | undefined): string {
     .controls { display: grid; grid-template-columns: repeat(5, 1fr); gap: .4rem; }
     .controls .play { font-size: 1.05rem; line-height: 1; }
     .controls .on { background: var(--accent); border-color: var(--accent); color: #1c2530; }
-    .tools { display: grid; grid-template-columns: repeat(4, 1fr); gap: .4rem; }
-    .tools button { padding: .45rem .3rem; font-size: .88rem; white-space: nowrap; }
+    .tools { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .4rem; }
+    .tools button { padding: .45rem .3rem; font-size: .88rem; white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+    @media (max-width: 360px) { .tools button { font-size: .76rem; padding-inline: .15rem; } }
     .coach { background: var(--panel); border-radius: 8px; padding: .7rem .8rem; display: grid; gap: .35rem; min-height: 3.2rem; }
     .coach-head { display: flex; gap: .55rem; align-items: center; flex-wrap: wrap; }
     .coach-eval { margin-left: auto; color: var(--accent-ink); font-variant-numeric: tabular-nums; font-size: .9rem; }
@@ -359,15 +360,15 @@ function formatEval(e: PositionEval | null | undefined): string {
     .elo { font-size: 1.05rem; font-variant-numeric: tabular-nums; }
     .small-t { padding: .2rem .6rem; font-size: .8rem; min-height: 0; margin-left: .3rem; }
     .toggle.on { background: var(--best); border-color: var(--best); color: #11161d; font-weight: 600; }
-    .right { display: grid; gap: 1rem; }
+    .right { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; min-width: 0; }
     .explore { background: var(--panel); border: 1px solid var(--accent); border-radius: 8px; padding: .8rem; display: grid; gap: .6rem; }
     .explore-head { display: flex; justify-content: space-between; align-items: center; gap: .6rem; flex-wrap: wrap; }
     .primary { background: var(--accent); border-color: var(--accent); color: #1c2530; font-weight: 600; }
     .primary:hover:not(:disabled) { background: #f1d386; }
     .line { display: flex; flex-wrap: wrap; gap: .2rem; }
-    .summary { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; }
-    .card { background: var(--panel); border-radius: 8px; padding: .8rem; display: grid; gap: .3rem; }
-    .name { color: var(--muted); font-size: .85rem; }
+    .summary { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: .6rem; }
+    .card { background: var(--panel); border-radius: 8px; padding: .8rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: .3rem; min-width: 0; }
+    .name { color: var(--muted); font-size: .85rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .acc { font-family: var(--serif); font-size: 1.9rem; line-height: 1.1; }
     .acc-l { color: var(--muted); font-size: .8rem; margin-top: -.3rem; }
     .chips { display: grid; gap: .15rem; font-size: .8rem; }
@@ -394,6 +395,7 @@ function formatEval(e: PositionEval | null | undefined): string {
     .progress { background: var(--panel); border-radius: 8px; padding: .8rem; display: grid; gap: .5rem; }
     progress { width: 100%; accent-color: var(--accent); }
     .options { display: flex; gap: .8rem; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+    .options label { max-width: 100%; min-width: 0; } .options select { max-width: 100%; min-width: 0; }
     select { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: .35rem .5rem; margin-left: .4rem; }
     .error { color: var(--blunder); }
   `],

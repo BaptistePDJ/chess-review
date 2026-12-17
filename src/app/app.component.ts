@@ -134,7 +134,7 @@ type Tab = 'games' | 'training' | 'openings' | 'progress';
     .resume { display: flex; gap: .4rem; flex-wrap: wrap; }
     .resume button { flex: 1 1 auto; text-align: left; font-size: .9rem; background: var(--panel); border-color: var(--line); }
     .pane:not([hidden]) { animation: fade-up 180ms ease-out; }
-    main { max-width: 1100px; margin: 0 auto; padding: 1.5rem 1rem 3rem; display: grid; gap: 1rem; }
+    main { max-width: 1100px; margin: 0 auto; padding: 1.5rem 1rem 3rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
     .top { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
     h1 { font-family: var(--serif); font-weight: 600; font-size: 1.8rem; margin: 0; display: flex; align-items: center; gap: .5rem; }
     .ui-toggle { margin-left: .3rem; padding: .2rem .5rem; min-height: 0; font-size: 1rem; font-family: var(--sans); background: none; border-color: transparent; }
@@ -156,7 +156,7 @@ type Tab = 'games' | 'training' | 'openings' | 'progress';
     .tabs { display: flex; gap: .25rem; background: var(--panel); border-radius: 10px; padding: .25rem; justify-self: start; }
     .tabs button { background: transparent; border-color: transparent; border-radius: 8px; }
     .tabs button.on { background: var(--accent); border-color: var(--accent); color: #1c2530; font-weight: 600; }
-    .pane { display: grid; gap: 1rem; }
+    .pane { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
     .pane[hidden] { display: none; }
     .empty { background: var(--panel); border-radius: 8px; padding: 1rem; display: grid; gap: .7rem; max-width: 640px; }
     .empty h2 { margin: 0; font-family: var(--serif); font-weight: 600; }
@@ -165,6 +165,7 @@ type Tab = 'games' | 'training' | 'openings' | 'progress';
     .reviewbar { display: flex; justify-content: space-between; gap: .4rem; align-items: center; }
     .reviewbar .nav { display: flex; gap: .3rem; }
     .reviewbar .nav button { font-size: .85rem; padding: .4rem .6rem; }
+    .reviewbar button { white-space: nowrap; }
     .muted { color: var(--muted); } .error { color: var(--blunder); }
     .offline { color: var(--inaccuracy, #f0c15c); font-size: .9rem; }
     .link { background: none; border: none; padding: 0 .2rem; min-height: 0; color: var(--accent-ink); text-decoration: underline; cursor: pointer; font: inherit; }
@@ -177,8 +178,13 @@ type Tab = 'games' | 'training' | 'openings' | 'progress';
       .search input { flex: 1; min-width: 0; }
       .tabs { position: sticky; top: .3rem; z-index: 20; justify-self: stretch; box-shadow: 0 4px 12px rgba(0, 0, 0, .35); }
       .logo { width: 1.8rem; height: 1.8rem; font-size: 1.2rem; border-radius: 8px; }
-      .tabs button { flex: 1; padding: .5rem .2rem; font-size: .88rem; }
+      .tabs button { flex: 1 1 0; min-width: 0; padding: .5rem .2rem; font-size: .88rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .reviewing .top .search { display: none; }
+    }
+    @media (max-width: 360px) {
+      .tabs button { font-size: .78rem; padding: .5rem .1rem; }
+      .reviewbar .nav button { font-size: .78rem; padding: .35rem .4rem; }
+      h1 { font-size: 1.25rem; }
     }
   `],
 })
