@@ -318,6 +318,7 @@ export class AppComponent {
     this.loadingMore.set(true);
     try {
       const older = await this.chesscom.recentGames(name, 1, this.monthsLoaded());
+      if (this.username() !== name) return; // pseudo changé entre-temps
       this.monthsLoaded.update((m) => m + 1);
       this.games.update((g) => [...g, ...older]);
     } catch {
@@ -343,8 +344,10 @@ export class AppComponent {
       this.games.set([]);
     }
     this.loading.set(true);
+    const token = ++this.searchToken;
     try {
       const fresh = await this.chesscom.recentGames(name, 2);
+      if (token !== this.searchToken) return; // une recherche plus récente a été lancée
       this.games.set(fresh);
       this.monthsLoaded.set(2);
       this.archiveTotal.set(await this.chesscom.archiveCount(name));
@@ -354,6 +357,7 @@ export class AppComponent {
       this.listVersion.update((v) => v + 1);
       if (!fresh.length) this.error.set('Aucune partie d’échecs standard trouvée sur les 2 derniers mois.');
     } catch (e) {
+      if (token !== this.searchToken) return;
       if (cached.length) {
         this.offline.set(true);
       } else {
@@ -361,9 +365,10 @@ export class AppComponent {
         this.error.set(e instanceof HttpErrorResponse && e.status === 404 ? 'Utilisateur introuvable.' : 'Impossible de contacter chess.com. Vérifie ta connexion.');
       }
     } finally {
-      this.loading.set(false);
+      if (token === this.searchToken) this.loading.set(false);
     }
   }
+  private searchToken = 0;
 
   retry(): void {
     void this.search(this.lastTried() || this.username());
