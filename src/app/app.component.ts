@@ -1,6 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, HostListener, computed, inject, signal } from '@angular/core';
 import { ChessComService } from './core/chesscom.service';
+import { PrefetchService } from './core/prefetch.service';
 import { EngineService } from './core/engine.service';
 import { BoardThemeService, UiThemeService } from './core/board-theme.service';
 import { ChessComGame, outcomeFor } from './core/models';
@@ -65,7 +66,7 @@ type Tab = 'games' | 'training' | 'openings' | 'progress';
           }
           @if (games().length) {
             @if (loading()) { <p class="sync" role="status">Actualisation des parties…</p> }
-            <app-game-list [games]="games()" [username]="username()" [version]="listVersion()"
+            <app-game-list [games]="games()" [username]="username()" [version]="listVersion()" [prefetching]="prefetch.running()"
                            [canLoadMore]="monthsLoaded() < archiveTotal()" [loadingMore]="loadingMore()"
                            (pick)="openGame($event)" (more)="loadMore()" />
           } @else if (loading()) {
@@ -208,6 +209,7 @@ type Tab = 'games' | 'training' | 'openings' | 'progress';
 })
 export class AppComponent {
   private chesscom = inject(ChessComService);
+  prefetch = inject(PrefetchService);
   private engine = inject(EngineService);
   /** Applique le thème d'échiquier mémorisé dès le lancement. */
   private boardTheme = inject(BoardThemeService);
@@ -314,6 +316,7 @@ export class AppComponent {
   });
 
   show(game: ChessComGame): void {
+    this.prefetch.cancel();
     this.lastGame.set(game.url);
     try { localStorage.setItem('chess-review:last-game', game.url); } catch { /* ignoré */ }
     if (!this.selected()) {
@@ -427,6 +430,8 @@ export class AppComponent {
       this.storage('set', name);
       this.chesscom.saveGames(name, fresh);
       this.listVersion.update((v) => v + 1);
+      // Dernière partie pré-analysée en arrière-plan : son bilan s'ouvrira instantanément.
+      if (!this.selected()) this.prefetch.schedule(fresh, () => this.listVersion.update((v) => v + 1));
       if (!fresh.length) this.error.set('Aucune partie d’échecs standard trouvée sur les 2 derniers mois.');
     } catch (e) {
       if (token !== this.searchToken) return;

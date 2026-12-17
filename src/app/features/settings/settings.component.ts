@@ -1,6 +1,7 @@
 import { Component, ElementRef, HostListener, inject, output, viewChild } from '@angular/core';
 import { BOARD_THEMES, BoardThemeService, UiTheme, UiThemeService } from '../../core/board-theme.service';
 import { EngineService } from '../../core/engine.service';
+import { PrefetchService } from '../../core/prefetch.service';
 import { SoundService } from '../../core/sound.service';
 import { BackupComponent } from '../backup/backup.component';
 
@@ -50,6 +51,11 @@ import { BackupComponent } from '../backup/backup.component';
       </label>
 
       <label class="row">
+        <span class="k">Pré-analyser ta dernière partie <small>(bilan instantané à l'ouverture)</small></span>
+        <input type="checkbox" [checked]="prefetch.enabled()" (change)="prefetch.setEnabled($any($event.target).checked)" />
+      </label>
+
+      <label class="row">
         <span class="k">Moteurs en parallèle <small>(plus = plus rapide, plus de mémoire)</small></span>
         <select [value]="engine.maxWorkers()" (change)="engine.setMaxWorkers(+$any($event.target).value)">
           @for (n of workerChoices; track n) { <option [value]="n">{{ n }}</option> }
@@ -86,6 +92,7 @@ export class SettingsComponent {
   board = inject(BoardThemeService);
   sound = inject(SoundService);
   engine = inject(EngineService);
+  prefetch = inject(PrefetchService);
   readonly boardThemes = BOARD_THEMES;
   readonly workerChoices = [1, 2, 3, 4, 6, 8];
   readonly modes: { id: UiTheme; label: string }[] = [

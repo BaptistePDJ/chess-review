@@ -52,7 +52,8 @@ function openingOf(pgn: string): string {
         </span>
         <span class="meta">
           <span>{{ g.cadence }} · {{ g.date }}</span>
-          @if (g.myAcc) { <span class="tag" title="Ta précision (analyse de l'appli)">{{ g.myAcc }} %</span> }
+          @if (prefetching() === g.game.url) { <span class="tag busy" title="Analyse en arrière-plan : le bilan s'ouvrira instantanément">Analyse…</span> }
+          @else if (g.myAcc) { <span class="tag" title="Ta précision (analyse de l'appli)">{{ g.myAcc }} %</span> }
           @else if (g.analyzed) { <span class="tag">Analysée</span> }
           @else if (g.accuracy) { <span class="tag dim" title="Précision calculée par chess.com">{{ g.accuracy }} %</span> }
         </span>
@@ -94,6 +95,8 @@ function openingOf(pgn: string): string {
     .elo { font-weight: 400; }
     .meta { display: grid; justify-items: end; gap: .2rem; }
     .tag { font-size: .72rem; padding: .05rem .4rem; border-radius: 4px; background: rgba(233, 196, 106, .18); color: var(--accent-ink); }
+    .tag.busy { animation: pulse 1.4s ease-in-out infinite; }
+    @keyframes pulse { 50% { opacity: .45; } }
     .tag.dim { background: var(--panel-2); color: var(--muted); }
     .more { justify-self: center; margin-top: .4rem; }
     .chips .win.on { background: var(--best); border-color: var(--best); color: #11161d; }
@@ -108,6 +111,8 @@ export class GameListComponent {
   loadingMore = input(false);
   /** Incrémenté par le parent pour rafraîchir les marques « Analysée ». */
   version = input(0);
+  /** Partie en cours de pré-analyse en arrière-plan. */
+  prefetching = input<string | null>(null);
   pick = output<ChessComGame>();
   more = output<void>();
 
