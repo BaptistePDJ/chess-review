@@ -15,11 +15,11 @@ const VERSION = '2026-12-17';
           <button class="x" (click)="dismiss()" aria-label="Fermer les nouveautés">✕</button>
         </header>
         <ul>
-          <li><b>Analyse 2× plus rapide</b>, avec un aperçu en 2 secondes</li>
-          <li><b>Bilan</b> : résumé en clair, tournant de la partie, sortie de la théorie, « 🎯 Retrouve un meilleur coup »</li>
-          <li><b>Progrès</b> : ta précision dans le temps, par phase, par ouverture et selon l'heure</li>
+          <li><b>Analyse 2× plus rapide</b>, aperçu en 2 secondes, et ta dernière partie déjà analysée à l'ouverture</li>
+          <li><b>Bilan</b> : résumé en clair, tournant de la partie, « ⚠ Que menace l'adversaire ? », « 🎯 Retrouve un meilleur coup »</li>
+          <li><b>Progrès</b> : ton classement, ta semaine, ta précision par phase, par ouverture et selon l'heure</li>
           <li><b>Entraînement</b> : tes ratés à revoir, problème du jour, série 🔥</li>
-          <li><b>Confort</b> : hors ligne, thème clair, 5 échiquiers, sons, réglages ⚙</li>
+          <li><b>Confort</b> : hors ligne, tirer pour actualiser, thème clair, 5 échiquiers, sons, réglages ⚙</li>
         </ul>
         <button class="ok" (click)="dismiss()">C'est parti</button>
       </section>
