@@ -47,6 +47,16 @@ type Tab = 'games' | 'training' | 'openings' | 'progress';
       <div [hidden]="tab() !== 'games'" class="pane">
         <div [hidden]="!!selected()" class="pane">
           <app-pgn-import [username]="username()" (pick)="openImported($event)" />
+          @if (games().length && (resumeGame() || missedCount())) {
+            <div class="resume">
+              @if (resumeGame(); as rg) {
+                <button (click)="openGame(rg)">↺ Reprendre le bilan contre <b>{{ opponentOf(rg) }}</b></button>
+              }
+              @if (missedCount(); as n) {
+                <button (click)="setTab('training')">🎯 {{ n }} exercice{{ n > 1 ? 's' : '' }} raté{{ n > 1 ? 's' : '' }} à revoir</button>
+              }
+            </div>
+          }
           @if (games().length) {
             @if (loading()) { <p class="sync" role="status">Actualisation des parties…</p> }
             <app-game-list [games]="games()" [username]="username()" [version]="listVersion()"
@@ -121,6 +131,8 @@ type Tab = 'games' | 'training' | 'openings' | 'progress';
     </main>
   `,
   styles: [`
+    .resume { display: flex; gap: .4rem; flex-wrap: wrap; }
+    .resume button { flex: 1 1 auto; text-align: left; font-size: .9rem; background: var(--panel); border-color: var(--line); }
     .pane:not([hidden]) { animation: fade-up 180ms ease-out; }
     main { max-width: 1100px; margin: 0 auto; padding: 1.5rem 1rem 3rem; display: grid; gap: 1rem; }
     .top { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
@@ -207,6 +219,36 @@ export class AppComponent {
     setTimeout(() => this.engine.warmup(), 1200);
   }
 
+  /** Dernière partie ouverte (pour la reprendre depuis la liste). */
+  private lastGame = signal(this.readLast());
+  resumeGame = computed(() => {
+    const url = this.lastGame();
+    return url && !this.selected() ? (this.games().find((g) => g.url === url) ?? null) : null;
+  });
+  missedCount = computed(() => {
+    this.selected(); // relu au retour d'un bilan ou d'un changement d'onglet
+    this.tab();
+    const u = this.username();
+    if (!u) return 0;
+    try {
+      return (JSON.parse(localStorage.getItem(`chess-review:training:missed:${u}`) ?? '[]') as unknown[]).length;
+    } catch {
+      return 0;
+    }
+  });
+
+  opponentOf(g: ChessComGame): string {
+    return g.white.username.toLowerCase() === this.username() ? g.black.username : g.white.username;
+  }
+
+  private readLast(): string {
+    try {
+      return localStorage.getItem('chess-review:last-game') ?? '';
+    } catch {
+      return '';
+    }
+  }
+
   openGame(game: ChessComGame): void {
     this.reviewUser.set(this.username());
     this.show(game);
@@ -227,6 +269,8 @@ export class AppComponent {
   });
 
   show(game: ChessComGame): void {
+    this.lastGame.set(game.url);
+    try { localStorage.setItem('chess-review:last-game', game.url); } catch { /* ignoré */ }
     if (!this.selected()) {
       this.listScroll = window.scrollY;
       // Entrée d'historique : le bouton « retour » d'Android (ou du navigateur) ramène à la liste au lieu de quitter l'appli.
