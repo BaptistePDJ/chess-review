@@ -62,7 +62,10 @@ export class UiThemeService {
 
   /** Fait défiler auto → clair → sombre. */
   cycle(): void {
-    const next: UiTheme = this.mode() === 'auto' ? 'light' : this.mode() === 'light' ? 'dark' : 'auto';
+    this.set(this.mode() === 'auto' ? 'light' : this.mode() === 'light' ? 'dark' : 'auto');
+  }
+
+  set(next: UiTheme): void {
     this.mode.set(next);
     try {
       localStorage.setItem(UI_KEY, next);

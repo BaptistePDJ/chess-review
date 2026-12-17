@@ -2,7 +2,6 @@ import { Component, OnDestroy, computed, inject, input, output, signal } from '@
 import { ChessComGame, outcomeFor } from '../../core/models';
 import { OpeningBookService } from '../../core/opening-book.service';
 import { ReviewService } from '../../core/review.service';
-import { BackupComponent } from '../backup/backup.component';
 import { GameStat, PHASE_LABELS, Phase, StatsService } from '../../core/stats.service';
 
 const CLASS_LABELS: Record<string, string> = { bullet: 'Bullet', blitz: 'Blitz', rapid: 'Rapide', daily: 'Par jour', classical: 'Classique' };
@@ -18,7 +17,6 @@ const mean = (a: number[]) => (a.length ? a.reduce((s, x) => s + x, 0) / a.lengt
 @Component({
   selector: 'app-progress',
   standalone: true,
-  imports: [BackupComponent],
   template: `
     <div class="batch">
       @if (batch(); as b) {
@@ -181,7 +179,7 @@ const mean = (a: number[]) => (a.length ? a.reduce((s, x) => s + x, 0) / a.lengt
         <button class="small danger" (click)="reset()">Effacer ces statistiques</button>
       </details>
     }
-    <app-backup />
+    <p class="hint">Pour sauvegarder ou transférer tes statistiques : ⚙ Réglages, en haut de l'écran.</p>
   `,
   styles: [`
     .best-t { font-style: normal; font-size: .72rem; color: var(--best); margin-left: .3rem; }

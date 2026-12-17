@@ -1,52 +1,124 @@
-import { Component, inject } from '@angular/core';
+import { Component, ElementRef, HostListener, inject, output, viewChild } from '@angular/core';
+import { BOARD_THEMES, BoardThemeService, UiTheme, UiThemeService } from '../../core/board-theme.service';
 import { EngineService } from '../../core/engine.service';
-import { DEPTH_CHOICES, SettingsService } from '../../core/settings.service';
+import { SoundService } from '../../core/sound.service';
+import { BackupComponent } from '../backup/backup.component';
 
+/** Réglages de l'appli, réunis dans un panneau (ouvert depuis ⚙ dans l'en-tête). */
 @Component({
   selector: 'app-settings',
   standalone: true,
+  imports: [BackupComponent],
   template: `
-    <section class="card">
-      <h2>Analyse</h2>
+    <div class="veil" (click)="close.emit()"></div>
+    <section class="panel" role="dialog" aria-modal="true" aria-labelledby="settings-title" #panel tabindex="-1">
+      <header>
+        <h2 id="settings-title">Réglages</h2>
+        <button class="x" (click)="close.emit()" aria-label="Fermer les réglages">✕</button>
+      </header>
 
-      <label class="field">
-        <span class="name">Qualité d'analyse par défaut</span>
-        <select [value]="settings.depth()" (change)="settings.setDepth(+$any($event.target).value)">
-          @for (c of depthChoices; track c.value) {
-            <option [value]="c.value" [selected]="c.value === settings.depth()">{{ c.label }}</option>
+      <div class="row">
+        <span class="k">Apparence</span>
+        <div class="seg" role="group" aria-label="Apparence">
+          @for (m of modes; track m.id) {
+            <button [class.on]="ui.mode() === m.id" (click)="ui.set(m.id)" [attr.aria-pressed]="ui.mode() === m.id">{{ m.label }}</button>
           }
+        </div>
+      </div>
+
+      <label class="row">
+        <span class="k">Échiquier</span>
+        <select [value]="board.theme()" (change)="board.set($any($event.target).value)">
+          @for (t of boardThemes; track t.id) { <option [value]="t.id">{{ t.label }}</option> }
         </select>
-        <small>Plus la profondeur est élevée, plus le bilan est fiable, mais plus il est long à calculer.</small>
       </label>
 
-      <label class="field">
-        <span class="name">Moteurs en parallèle</span>
+      <label class="row">
+        <span class="k">Sons et vibrations</span>
+        <input type="checkbox" [checked]="sound.enabled()" (change)="sound.toggle()" />
+      </label>
+
+      <label class="row">
+        <span class="k">Précision des analyses <small>(prochains bilans)</small></span>
+        <select [value]="depth" (change)="setDepth(+$any($event.target).value)">
+          <option value="12">Rapide (12)</option>
+          <option value="14">Équilibrée (14)</option>
+          <option value="16">Précise (16)</option>
+          <option value="18">Très précise (18)</option>
+          <option value="20">Maximale (20)</option>
+        </select>
+      </label>
+
+      <label class="row">
+        <span class="k">Moteurs en parallèle <small>(plus = plus rapide, plus de mémoire)</small></span>
         <select [value]="engine.maxWorkers()" (change)="engine.setMaxWorkers(+$any($event.target).value)">
-          @for (n of workerChoices; track n) {
-            <option [value]="n" [selected]="n === engine.maxWorkers()">{{ n }}</option>
-          }
+          @for (n of workerChoices; track n) { <option [value]="n">{{ n }}</option> }
         </select>
-        <small>Nombre d'instances de Stockfish lancées en même temps. Ton appareil compte {{ cores }} cœurs logiques ;
-          au-delà, l'analyse ne va pas plus vite et l'appareil chauffe.</small>
       </label>
 
-      <p class="muted">Les réglages sont enregistrés sur cet appareil. Une partie déjà ouverte se réanalyse avec « Relancer l'analyse ».</p>
+      <app-backup />
+      <p class="about">Bilan de partie · analyse Stockfish sur ton téléphone · données de chess.com</p>
     </section>
   `,
   styles: [`
-    .card { background: var(--panel); border-radius: 8px; padding: 1rem; display: grid; gap: 1.1rem; max-width: 640px; }
+    :host { position: fixed; inset: 0; z-index: 100; display: grid; place-items: end center; }
+    .veil { position: absolute; inset: 0; background: rgba(10, 14, 20, .55); animation: fade-up 150ms ease-out; }
+    .panel { position: relative; width: min(560px, 100%); max-height: 88vh; overflow: auto; background: var(--ink); border: 1px solid var(--line);
+             border-radius: 14px 14px 0 0; padding: 1rem 1rem calc(1rem + env(safe-area-inset-bottom)); display: grid; gap: .8rem;
+             animation: fade-up 200ms ease-out; box-shadow: 0 -8px 30px rgba(0, 0, 0, .35); }
+    @media (min-width: 700px) { :host { place-items: center; } .panel { border-radius: 14px; } }
+    header { display: flex; justify-content: space-between; align-items: center; }
     h2 { margin: 0; font-family: var(--serif); font-weight: 600; }
-    .field { display: grid; gap: .35rem; }
-    .name { font-weight: 600; }
-    select { background: var(--panel-2); border: 1px solid var(--line); border-radius: 6px; padding: .45rem .6rem; max-width: 100%; }
-    small, .muted { color: var(--muted); font-size: .85rem; }
-    .muted { margin: 0; }
+    .x { background: none; border-color: transparent; font-size: 1.1rem; }
+    .row { display: flex; justify-content: space-between; align-items: center; gap: .8rem; }
+    .k { display: grid; } .k small { color: var(--muted); font-size: .75rem; }
+    select { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: .4rem .5rem; max-width: 55%; }
+    input[type=checkbox] { width: 1.3rem; height: 1.3rem; accent-color: var(--accent); }
+    .seg { display: flex; background: var(--panel); border-radius: 8px; padding: .15rem; gap: .15rem; }
+    .seg button { background: transparent; border-color: transparent; padding: .35rem .6rem; font-size: .85rem; }
+    .seg button.on { background: var(--accent); color: #1c2530; font-weight: 600; }
+    .about { margin: 0; color: var(--muted); font-size: .75rem; text-align: center; }
   `],
 })
 export class SettingsComponent {
-  readonly settings = inject(SettingsService);
-  readonly engine = inject(EngineService);
-  readonly depthChoices = DEPTH_CHOICES;
+  close = output<void>();
+  ui = inject(UiThemeService);
+  board = inject(BoardThemeService);
+  sound = inject(SoundService);
+  engine = inject(EngineService);
+  readonly boardThemes = BOARD_THEMES;
   readonly workerChoices = [1, 2, 3, 4, 6, 8];
-  readonly cores = navigator.hardwareConcurrency || '?';
+  readonly modes: { id: UiTheme; label: string }[] = [
+    { id: 'dark', label: 'Sombre' }, { id: 'light', label: 'Clair' }, { id: 'auto', label: 'Auto' },
+  ];
+  depth = readDepth();
+  private panel = viewChild<ElementRef<HTMLElement>>('panel');
+
+  constructor() {
+    queueMicrotask(() => this.panel()?.nativeElement.focus());
+  }
+
+  @HostListener('document:keydown.escape')
+  onEscape(): void {
+    this.close.emit();
+  }
+
+  setDepth(d: number): void {
+    this.depth = d;
+    try {
+      localStorage.setItem('chess-review:depth', String(d));
+    } catch {
+      /* stockage indisponible */
+    }
+  }
 }
+
+function readDepth(): number {
+  try {
+    const d = parseInt(localStorage.getItem('chess-review:depth') ?? '', 10);
+    return [12, 14, 16, 18, 20].includes(d) ? d : 16;
+  } catch {
+    return 16;
+  }
+}
+

@@ -17,12 +17,16 @@ type Tab = 'games' | 'training' | 'openings' | 'progress';
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [GameListComponent, OpeningsComponent, PgnImportComponent, ProgressComponent, ReviewComponent, TrainingComponent],
+  imports: [GameListComponent, OpeningsComponent, PgnImportComponent, ProgressComponent, ReviewComponent, SettingsComponent, TrainingComponent],
   template: `
+    @if (settingsOpen()) {
+      @defer { <app-settings (close)="settingsOpen.set(false)" /> }
+    }
     <main [class.reviewing]="!!selected()">
       <header class="top">
         <h1><span class="logo" aria-hidden="true">♞&#xFE0E;</span>Bilan de partie
-          <button class="ui-toggle" (click)="ui.cycle()" [title]="uiLabel()" [attr.aria-label]="uiLabel()">{{ uiIcon() }}</button></h1>
+          <button class="ui-toggle" (click)="ui.cycle()" [title]="uiLabel()" [attr.aria-label]="uiLabel()">{{ uiIcon() }}</button>
+          <button class="ui-toggle" (click)="settingsOpen.set(true)" title="Réglages" aria-label="Réglages">⚙︎</button></h1>
         <div class="search">
           <input #u placeholder="Pseudo chess.com" [value]="username()" (keydown.enter)="search(u.value)" aria-label="Pseudo chess.com"
                  autocapitalize="none" autocomplete="off" spellcheck="false" enterkeyhint="search" />
@@ -189,7 +193,7 @@ type Tab = 'games' | 'training' | 'openings' | 'progress';
       .search input { flex: 1; min-width: 0; }
       .tabs { position: sticky; top: .3rem; z-index: 20; justify-self: stretch; box-shadow: 0 4px 12px rgba(0, 0, 0, .35); }
       .logo { width: 1.8rem; height: 1.8rem; font-size: 1.2rem; border-radius: 8px; }
-      .tabs button { flex: 1 1 0; min-width: 0; padding: .5rem .2rem; font-size: .88rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .tabs button { flex: 1 1 auto; min-width: 0; padding: .5rem .2rem; font-size: .88rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .reviewing .top .search { display: none; }
     }
     @media (max-width: 360px) {
@@ -206,6 +210,7 @@ export class AppComponent {
   /** Applique le thème d'échiquier mémorisé dès le lancement. */
   private boardTheme = inject(BoardThemeService);
   ui = inject(UiThemeService);
+  settingsOpen = signal(false);
   uiIcon = computed(() => ({ auto: '◐', light: '☀︎', dark: '☾' })[this.ui.mode()]);
   uiLabel = computed(() => `Apparence : ${({ auto: 'selon le téléphone', light: 'claire', dark: 'sombre' })[this.ui.mode()]} (toucher pour changer)`);
 
