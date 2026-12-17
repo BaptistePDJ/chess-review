@@ -130,7 +130,17 @@ Constats après comparaison avec chess.com :
 - Évaluations de chaque partie mises en cache dans `localStorage` (40 analyses max) : rouvrir une partie est instantané
 - Entraînement : balayage et vérification en parallèle, cache par partie
 
+## Bilan d'une partie (écran de revue)
+
+- Aperçu en ≈ 2 s puis analyse précise ; commentaire sous l'échiquier : pourquoi un coup est une faute (réponse adverse,
+  matériel perdu, menace non parée), meilleur coup, **meilleure suite** du moteur rejouable pas à pas
+- Coups **théoriques** (livre d'ouvertures) marqués 📖 ; **moments clés** (tes 5 fautes les plus coûteuses) ; lecture
+  automatique (▷ ou barre d'espace) ; sons de coups (désactivables) ; choix de la pièce de **promotion**
+- **Pendules** et temps passé sur chaque coup (commentaires `[%clk]` des PGN chess.com) ; pièces prises et avance matérielle
+- « Copier le PGN annoté » : symboles (!!, !, ?!, ?, ??), `[%eval]` et meilleur coup en commentaire (importable sur Lichess)
+- Bouton retour d'Android : revient à la liste des parties
+
 ## Pistes suivantes
 
-- choix de la pièce de promotion (dame automatique pour l'instant), ouvertures (livre), analyse en MultiPV 2–3
-- Cache IndexedDB des analyses, plus de mois d'archives, filtres par cadence
+- Analyse en MultiPV 2–3 à la demande sur une position, cache IndexedDB des analyses
+- Statistiques par ouverture plus fines (positions où tu sors de la théorie)

@@ -23,6 +23,9 @@ export interface GameStat {
   phases: Record<Phase, { acc: number; moves: number }>;
   opening: string;
   depth: number;
+  /** Fautes (erreurs + gaffes) du joueur commises en manque de temps (< 15 % du temps de base ou < 20 s), si pendules connues. */
+  timeTroubleFaults?: number;
+  faults?: number;
 }
 
 const KEY = 'chess-review:stats:v1';
@@ -73,6 +76,15 @@ export class StatsService {
       ph.moves++;
     });
     const c = review.counts[color];
+    // Pendules [%clk] : fautes commises en manque de temps.
+    let timeTroubleFaults: number | undefined;
+    const clocks = [...game.pgn.matchAll(/\[%clk (\d+):(\d+):(\d+(?:\.\d+)?)\]/g)].map((m) => +m[1] * 3600 + +m[2] * 60 + +m[3]);
+    const base = parseInt(game.time_control?.split('+')[0] ?? '', 10);
+    if (game.time_class !== 'daily' && clocks.length === review.moves.length && base > 0) {
+      timeTroubleFaults = review.moves.filter(
+        (m, i) => m.color === color && (m.cls === 'mistake' || m.cls === 'blunder') && (i >= 2 ? clocks[i - 2] : base) < Math.max(20, base * 0.15),
+      ).length;
+    }
     const stat: GameStat = {
       id: game.url,
       user,
@@ -94,6 +106,8 @@ export class StatsService {
       },
       opening: opening || openingFromPgn(game.pgn),
       depth,
+      timeTroubleFaults,
+      faults: (c.mistake ?? 0) + (c.blunder ?? 0),
     };
     const list = this.all().filter((s) => !(s.id === stat.id && s.user === user));
     list.push(stat);

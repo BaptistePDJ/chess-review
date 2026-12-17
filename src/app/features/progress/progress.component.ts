@@ -65,6 +65,12 @@ const mean = (a: number[]) => (a.length ? a.reduce((s, x) => s + x, 0) / a.lengt
         </div>
         <div class="tile"><span class="k">Gaffes par partie</span><span class="v">{{ blundersPerGame().toFixed(1) }}</span></div>
         <div class="tile"><span class="k">Score</span><span class="v">{{ score() }} %</span></div>
+        @if (timeTrouble(); as tt) {
+          <div class="tile">
+            <span class="k">Fautes en manque de temps</span><span class="v">{{ tt.pct }} %</span>
+            <span class="d">{{ tt.n }} sur {{ tt.total }} erreurs et gaffes</span>
+          </div>
+        }
       </div>
 
       <section class="card">
@@ -259,6 +265,15 @@ export class ProgressComponent implements OnDestroy {
     return mean(last.map((x) => x.accuracy)) - mean(before.map((x) => x.accuracy));
   });
 
+  /** Part des erreurs et gaffes commises la pendule presque vide (parties avec pendules seulement). */
+  timeTrouble = computed(() => {
+    const withClock = this.stats().filter((s) => s.timeTroubleFaults != null && s.faults != null);
+    const total = withClock.reduce((a, s) => a + (s.faults ?? 0), 0);
+    if (total < 5) return null;
+    const n = withClock.reduce((a, s) => a + (s.timeTroubleFaults ?? 0), 0);
+    return { n, total, pct: Math.round((n / total) * 100) };
+  });
+
   private shown = computed(() => this.stats().slice(-40));
   private yRange = computed(() => {
     const lo = Math.min(...this.shown().map((s) => s.accuracy));
@@ -309,6 +324,8 @@ export class ProgressComponent implements OnDestroy {
   });
 
   weakTip = computed(() => {
+    const tt = this.timeTrouble();
+    if (tt && tt.pct >= 40) return `${tt.pct} % de tes fautes arrivent quand ta pendule est presque vide : garde du temps pour la fin de partie.`;
     const w = this.phases().find((p) => p.weak);
     if (!w) return '';
     if (w.key === 'opening') return "Tes ouvertures te coûtent le plus : l'onglet Ouvertures permet de réviser tes lignes.";
