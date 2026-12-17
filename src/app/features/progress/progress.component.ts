@@ -126,6 +126,20 @@ const mean = (a: number[]) => (a.length ? a.reduce((s, x) => s + x, 0) / a.lengt
         @if (weakTip(); as tip) { <p class="tip">{{ tip }}</p> }
       </section>
 
+      @if (byHour(); as bh) {
+        <section class="card">
+          <h3>Selon l'heure de la partie</h3>
+          @for (h of bh.rows; track h.key) {
+            <div class="bar-row">
+              <span class="bl">{{ h.label }} @if (h.best) { <em class="best-t">meilleur moment</em> }</span>
+              <span class="track"><span class="fill" [style.width.%]="h.acc"></span></span>
+              <span class="bv">{{ h.acc.toFixed(0) }}&nbsp;% <small>({{ h.n }})</small></span>
+            </div>
+          }
+          <p class="hint">Précision moyenne selon l'heure de fin de partie : matin 6 h – 12 h, après-midi 12 h – 18 h, soirée 18 h – 23 h, nuit 23 h – 6 h (créneaux d'au moins 3 parties ; nombre de parties entre parenthèses).</p>
+        </section>
+      }
+
       <div class="two">
         <section class="card">
           <h3>Par cadence</h3>
@@ -170,6 +184,7 @@ const mean = (a: number[]) => (a.length ? a.reduce((s, x) => s + x, 0) / a.lengt
     <app-backup />
   `,
   styles: [`
+    .best-t { font-style: normal; font-size: .72rem; color: var(--best); margin-left: .3rem; }
     :host { display: grid; gap: 1rem; }
     .batch-ask, .batch-run, .empty, .card { background: var(--panel); border-radius: 8px; padding: .8rem 1rem; }
     .batch-ask p, .empty p { margin: 0; }
@@ -351,6 +366,28 @@ export class ProgressComponent implements OnDestroy {
     if (w.key === 'opening') return "Tes ouvertures te coûtent le plus : l'onglet Ouvertures permet de réviser tes lignes.";
     if (w.key === 'endgame') return 'Tu perds le plus de précision en finale : prends ton temps quand il reste peu de pièces.';
     return "Le milieu de jeu est ta phase la moins précise : l'onglet Entraînement reprend tes erreurs.";
+  });
+
+  byHour = computed(() => {
+    const slots = [
+      { key: 'morning', label: 'Matin', from: 6, to: 12 },
+      { key: 'afternoon', label: 'Après-midi', from: 12, to: 18 },
+      { key: 'evening', label: 'Soirée', from: 18, to: 23 },
+      { key: 'night', label: 'Nuit', from: 23, to: 6 },
+    ];
+    const rows = slots
+      .map((sl) => {
+        const list = this.stats().filter((s) => {
+          const h = new Date(s.date * 1000).getHours();
+          return sl.from < sl.to ? h >= sl.from && h < sl.to : h >= sl.from || h < sl.to;
+        });
+        return { key: sl.key, label: sl.label, n: list.length, acc: mean(list.map((x) => x.accuracy)), best: false };
+      })
+      .filter((r) => r.n >= 3);
+    if (rows.length < 2) return null;
+    const top = rows.reduce((a, b) => (b.acc > a.acc ? b : a));
+    if (top.acc - Math.min(...rows.map((r) => r.acc)) >= 3) top.best = true;
+    return { rows };
   });
 
   byCadence = computed(() => {

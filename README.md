@@ -104,6 +104,7 @@ moyenne des précisions par coup, formule Lichess).
   après partie (touche un point pour ouvrir la partie), phase la plus faible, tableaux par cadence et par ouverture
 - « Après la théorie » : évolution moyenne de tes chances dans les 5 coups qui suivent la sortie du livre, coup moyen
   de sortie et part des parties où c'est toi qui en sors le premier
+- Précision selon le moment de la journée (matin, après-midi, soirée, nuit), avec ton meilleur créneau
 - « Sauvegarder ou transférer mes données » : copie (ou télécharge) un JSON de toutes les données de l'appli hors caches
   recalculables (statistiques, ratés, répétition des ouvertures, réglages), et le restaure depuis un collage ou un fichier
 
