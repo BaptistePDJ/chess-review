@@ -11,6 +11,7 @@ interface Job {
   /** File de travail : un moteur reprend de préférence les positions de la même file (table de hachage réutilisée). */
   lane?: string;
   signal?: AbortSignal;
+  retries?: number;
   resolve: (e: PositionEval) => void;
   reject: (e: unknown) => void;
 }
@@ -20,6 +21,8 @@ interface Slot {
   busy: boolean;
   multiPv: number;
   lastLane?: string;
+  /** Tâche en cours (pour la rejeter si le moteur plante). */
+  job?: Job;
 }
 
 /** Options d'une évaluation. */
@@ -143,6 +146,8 @@ export class EngineService {
       .then(async (js) => {
         const worker = new Worker(`assets/stockfish/${js}`);
         slot.worker = worker;
+        // Un moteur peut planter (mémoire insuffisante sur mobile) : on le retire du pool et on relance la tâche.
+        worker.addEventListener('error', () => this.crash(slot));
         await this.sendAndWait(worker, 'uci', 'uciok');
         worker.postMessage('setoption name MultiPV value 2');
         await this.sendAndWait(worker, 'isready', 'readyok');
@@ -155,6 +160,23 @@ export class EngineService {
         this.enginePath = undefined;
         for (const job of this.pending.splice(0)) job.reject(err);
       });
+  }
+
+  private crash(slot: Slot): void {
+    const i = this.slots.indexOf(slot);
+    if (i < 0) return;
+    this.slots.splice(i, 1);
+    slot.worker?.terminate();
+    const job = slot.job;
+    slot.job = undefined;
+    // Pool réduit d'un moteur pour éviter de replanter ; la tâche repart sur un autre (ou un nouveau) moteur.
+    if (this.maxWorkers() > 1 && this.slots.length >= 1) this.maxWorkers.set(this.maxWorkers() - 1);
+    if (job && !job.signal?.aborted) {
+      job.retries = (job.retries ?? 0) + 1;
+      if (job.retries > 2) job.reject(new Error('Le moteur a planté (mémoire insuffisante ?). Essaie avec moins de moteurs en parallèle.'));
+      else this.pending.unshift(job);
+    }
+    this.pump();
   }
 
   private sendAndWait(worker: Worker, cmd: string, token: string): Promise<void> {
@@ -173,6 +195,7 @@ export class EngineService {
   private run(slot: Slot, job: Job): void {
     const worker = slot.worker!;
     slot.busy = true;
+    slot.job = job;
     if (job.lane) slot.lastLane = job.lane;
     if (job.multiPv !== slot.multiPv) {
       worker.postMessage(`setoption name MultiPV value ${job.multiPv}`);
@@ -206,6 +229,7 @@ export class EngineService {
         worker.removeEventListener('message', onMsg);
         job.signal?.removeEventListener('abort', onAbort);
         slot.busy = false;
+        slot.job = undefined;
         if (aborted) job.reject(abortError());
         else {
           const m = /^bestmove (\S+)/.exec(line);
