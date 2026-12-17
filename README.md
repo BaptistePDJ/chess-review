@@ -176,6 +176,7 @@ Constats après comparaison avec chess.com :
 - « 🎯 Retrouve un meilleur coup » sur chacune de tes fautes : la position d'avant s'affiche, tu joues, le moteur juge
   (solution masquée jusqu'à ce que tu la demandes), puis « Erreur suivante »
 - Glisser le doigt à gauche / à droite sur le commentaire : coup suivant / précédent
+- Ta précision comparée à ta moyenne (▲ / ▼, dès 3 autres parties analysées)
 - Bilan contre l'adversaire sur les parties chargées ; « ↗ Partager le bilan » (partage du téléphone ou presse-papiers)
 - « Copier la position » (FEN), liens vers la position sur Lichess et vers la partie sur chess.com
 

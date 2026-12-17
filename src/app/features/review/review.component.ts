@@ -236,6 +236,12 @@ function formatEval(e: PositionEval | null | undefined): string {
                 <span class="acc-l">précision
                   @if (game().accuracies; as ga) { <small class="cc" title="Précision calculée par chess.com">· chess.com {{ (side.key === 'w' ? ga.white : ga.black).toFixed(1) }}</small> }
                 </span>
+                @if (myAverage(); as avg) {
+                  @if (side.key === userColor()) {
+                    @let d = r.accuracy[side.key] - avg;
+                    <span class="avg-cmp" [class.up]="d >= 0" [class.down]="d < 0">{{ d >= 0 ? '▲' : '▼' }} {{ abs(d).toFixed(1) }} vs ta moyenne ({{ avg.toFixed(1) }})</span>
+                  }
+                }
                 <span class="elo">≈ {{ elo(side.key) }} <small>Elo estimé</small></span>
                 <span class="chips">
                   @for (c of chipClasses; track c) {
@@ -336,6 +342,7 @@ function formatEval(e: PositionEval | null | undefined): string {
     .threat { margin: .3rem 0 0; font-size: .85rem; color: var(--loss-ink); animation: fade-up 200ms ease-out; }
     .threat.none { color: var(--muted); }
     .cc { color: var(--muted); font-size: .75rem; }
+    .avg-cmp { font-size: .75rem; } .avg-cmp.up { color: var(--win-ink); } .avg-cmp.down { color: var(--loss-ink); }
     .add-train { margin-left: .5rem; font-size: .78rem; padding: .2rem .5rem; min-height: 0; }
     .summary .card, .story, .moments { animation: fade-up 260ms ease-out both; }
     .summary .card:nth-child(2) { animation-delay: 60ms; } .story { animation-delay: 120ms; } .moments { animation-delay: 160ms; }
@@ -717,6 +724,16 @@ export class ReviewComponent implements OnDestroy {
   }
 
   /** Le joueur fait-il partie de la partie (sinon pas de résumé personnalisé) ? */
+  /** Précision moyenne du joueur sur ses autres parties analysées (au moins 3). */
+  myAverage = computed(() => {
+    if (!this.isPlayer() || !this.review()) return null;
+    const id = this.game().url;
+    const others = this.stats.forUser(this.username()).filter((s) => s.id !== id);
+    if (others.length < 3) return null;
+    return others.reduce((a, s) => a + s.accuracy, 0) / others.length;
+  });
+  abs = Math.abs;
+
   isPlayer = computed(() => {
     const u = this.username();
     const g = this.game();
