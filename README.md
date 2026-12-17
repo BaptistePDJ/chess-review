@@ -97,6 +97,8 @@ moyenne des précisions par coup, formule Lichess).
 - « Analyser N parties » : analyse rapide (profondeur 12) des parties chargées pas encore analysées
 - Tuiles (précision moyenne et tendance sur les 10 dernières, gaffes par partie, score), courbe de précision partie
   après partie (touche un point pour ouvrir la partie), phase la plus faible, tableaux par cadence et par ouverture
+- « Sauvegarder ou transférer mes données » : copie (ou télécharge) un JSON de toutes les données de l'appli hors caches
+  recalculables (statistiques, ratés, répétition des ouvertures, réglages), et le restaure depuis un collage ou un fichier
 
 ## Fidélité de l'analyse (précision, barre d'évaluation, Elo)
 
@@ -142,7 +144,14 @@ Constats après comparaison avec chess.com :
 - « Copier le PGN annoté » : symboles (!!, !, ?!, ?, ??), `[%eval]` et meilleur coup en commentaire (importable sur Lichess)
 - « Analyser cette position » : 3 meilleures lignes (MultiPV 3, profondeur + 4), chacune rejouable
 - « Le moteur répond » : en exploration, Stockfish joue contre toi depuis n'importe quelle position
-- Bouton retour d'Android : revient à la liste des parties
+- Bouton retour d'Android : revient à la liste des parties ; « ‹ Plus récente / Plus ancienne › » passe d'une partie à l'autre
+- « Copier la position » (FEN), liens vers la position sur Lichess et vers la partie sur chess.com
+
+## Liste des parties
+
+- Les 120 dernières parties sont gardées sur le téléphone : affichage instantané au lancement, puis actualisation ;
+  sans réseau, la liste enregistrée reste consultable (bandeau « Hors ligne » avec « Réessayer »)
+- Recherche par adversaire ou par ouverture, filtres par cadence et résultat
 
 ## Pistes suivantes
 
