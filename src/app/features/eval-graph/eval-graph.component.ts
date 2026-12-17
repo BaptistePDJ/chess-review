@@ -13,9 +13,16 @@ export interface GraphMark { ply: number; cls: string; mine: boolean }
         <rect width="100" height="40" fill="#141b24" />
         <polygon [attr.points]="area()" fill="#e9edf2" />
         <line x1="0" x2="100" y1="20" y2="20" stroke="#6b7c92" stroke-width="1" vector-effect="non-scaling-stroke" />
+        @for (b of bounds(); track b.ply) {
+          <line [attr.x1]="b.x" [attr.x2]="b.x" y1="0" y2="40" stroke="#6b7c92" stroke-width="1" stroke-dasharray="3 3"
+                vector-effect="non-scaling-stroke" />
+        }
         <line [attr.x1]="cursorX()" [attr.x2]="cursorX()" y1="0" y2="40" stroke="#e9c46a" stroke-width="2"
               vector-effect="non-scaling-stroke" />
       </svg>
+      @for (b of bounds(); track b.ply) {
+        <span class="phase" [style.left.%]="b.x">{{ b.label }}</span>
+      }
       @for (m of dots(); track m.ply) {
         <i class="mk" [class]="m.cls" [class.mine]="m.mine" [style.left.%]="m.x" [style.top.%]="m.y"></i>
       }
@@ -26,6 +33,8 @@ export interface GraphMark { ply: number; cls: string; mine: boolean }
     .wrap:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
     .wrap { position: relative; touch-action: pan-y; cursor: pointer; user-select: none; }
     svg { display: block; width: 100%; height: 90px; border-radius: 6px; }
+    .phase { position: absolute; top: 3px; margin-left: 3px; font-size: .62rem; line-height: 1.3; color: #c9d3df; pointer-events: none;
+             background: rgba(20, 27, 36, .8); padding: 0 .25rem; border-radius: 3px; white-space: nowrap; }
     .mk { position: absolute; width: 7px; height: 7px; margin: -3.5px 0 0 -3.5px; border-radius: 50%; pointer-events: none;
           box-shadow: 0 0 0 1.5px #141b24; opacity: .55; }
     .mk.mine { width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; opacity: 1; }
@@ -41,6 +50,12 @@ export class EvalGraphComponent {
   marks = input<GraphMark[]>([]);
   select = output<number>();
   label = input("Courbe d'évaluation de la partie");
+  /** Débuts de phase (milieu de jeu, finale), en demi-coups. */
+  phases = input<{ ply: number; label: string }[]>([]);
+  bounds = computed(() => {
+    const n = this.points().length;
+    return this.phases().filter((b) => b.ply > 0 && b.ply < n - 1).map((b) => ({ ...b, x: this.x(b.ply) }));
+  });
 
   /** Clavier : flèches (±1), Page préc./suiv. (±10), Début/Fin. */
   key(e: KeyboardEvent): void {

@@ -207,7 +207,7 @@ function formatEval(e: PositionEval | null | undefined): string {
         }
 
         @if (review(); as r) {
-          <app-eval-graph [label]="graphLabel()" [points]="graph()" [current]="ply()" [marks]="graphMarks()" (select)="goUser($event)" />
+          <app-eval-graph [label]="graphLabel()" [points]="graph()" [current]="ply()" [marks]="graphMarks()" [phases]="phaseBounds()" (select)="goUser($event)" />
         }
       </section>
 
@@ -724,6 +724,18 @@ export class ReviewComponent implements OnDestroy {
   }
 
   /** Le joueur fait-il partie de la partie (sinon pas de résumé personnalisé) ? */
+  /** Débuts du milieu de jeu et de la finale (mêmes règles que les statistiques par phase). */
+  phaseBounds = computed(() => {
+    const r = this.review();
+    if (!r) return [];
+    const out: { ply: number; label: string }[] = [];
+    const mid = r.fens.findIndex((f, i) => phaseOf(f, i) === 'middlegame');
+    const end = r.fens.findIndex((f, i) => phaseOf(f, i) === 'endgame');
+    if (mid > 0) out.push({ ply: mid, label: 'Milieu' });
+    if (end > 0) out.push({ ply: end, label: 'Finale' });
+    return out;
+  });
+
   /** Précision moyenne du joueur sur ses autres parties analysées (au moins 3). */
   myAverage = computed(() => {
     if (!this.isPlayer() || !this.review()) return null;

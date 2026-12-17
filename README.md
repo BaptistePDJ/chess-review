@@ -170,7 +170,8 @@ Constats après comparaison avec chess.com :
 - Bouton retour d'Android : ferme les Réglages, revient à l'onglet Parties depuis les autres onglets, puis à la liste
   depuis un bilan ; « ‹ Plus récente / Plus ancienne › » passe d'une partie à l'autre
 - Résumé en clair de ta partie : phase réussie / difficile, **tournant** (ta faute la plus coûteuse, avec tes chances avant
-  et après), **occasion manquée** (gaffe adverse non punie) ; courbe d'évaluation annotée (fautes et grands coups),
+  et après), **occasion manquée** (gaffe adverse non punie) ; courbe d'évaluation annotée (fautes, grands coups, début du
+  milieu de jeu et de la finale),
   qu'on parcourt en glissant le doigt
 - 🔥 Série de jours d'entraînement et exercices réussis du jour (problèmes, problème du jour, « retrouve un meilleur coup »)
 - Petit carillon et vibration au verdict des exercices (désactivables avec les sons) ; lecture automatique stoppée
