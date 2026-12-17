@@ -45,3 +45,52 @@ export class BoardThemeService {
     }
   }
 }
+
+export type UiTheme = 'auto' | 'light' | 'dark';
+const UI_KEY = 'chess-review:ui-theme';
+
+/** Apparence de l'appli : sombre (par défaut), claire, ou selon le réglage du téléphone. Classe `ui-light` sur <body>. */
+@Injectable({ providedIn: 'root' })
+export class UiThemeService {
+  readonly mode = signal<UiTheme>(this.read());
+  private media = globalThis.matchMedia?.('(prefers-color-scheme: light)');
+
+  constructor() {
+    this.media?.addEventListener?.('change', () => this.apply());
+    this.apply();
+  }
+
+  /** Fait défiler auto → clair → sombre. */
+  cycle(): void {
+    const next: UiTheme = this.mode() === 'auto' ? 'light' : this.mode() === 'light' ? 'dark' : 'auto';
+    this.mode.set(next);
+    try {
+      localStorage.setItem(UI_KEY, next);
+    } catch {
+      /* stockage indisponible */
+    }
+    this.apply();
+  }
+
+  isLight(): boolean {
+    return this.mode() === 'light' || (this.mode() === 'auto' && !!this.media?.matches);
+  }
+
+  private apply(): void {
+    const body = globalThis.document?.body;
+    if (!body) return;
+    const light = this.isLight();
+    body.classList.toggle('ui-light', light);
+    document.documentElement.classList.toggle('ui-light', light);
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', light ? '#f4f1ea' : '#1c2530');
+  }
+
+  private read(): UiTheme {
+    try {
+      const v = localStorage.getItem(UI_KEY);
+      return v === 'light' || v === 'auto' ? v : 'dark';
+    } catch {
+      return 'dark';
+    }
+  }
+}

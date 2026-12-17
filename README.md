@@ -152,6 +152,11 @@ Constats après comparaison avec chess.com :
   (solution masquée jusqu'à ce que tu la demandes), puis « Erreur suivante »
 - « Copier la position » (FEN), liens vers la position sur Lichess et vers la partie sur chess.com
 
+## Apparence
+
+Bouton ☾ / ☀ / ◐ dans l'en-tête : thème sombre (par défaut), clair, ou selon le réglage du téléphone.
+Cinq thèmes d'échiquier et sons de coups dans les réglages du bilan.
+
 ## Liste des parties
 
 - Les 120 dernières parties sont gardées sur le téléphone : affichage instantané au lancement, puis actualisation ;

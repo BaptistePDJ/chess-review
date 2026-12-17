@@ -6,6 +6,7 @@
   --chalk: #eceff3;
   --muted: #98a6b8;
   --accent: #e9c46a;
+  --accent-ink: #e9c46a;
   --brilliant: #2ec4b6;
   --great: #5b9bd5;
   --best: #7fb069;
@@ -31,6 +32,14 @@ button {
 button:hover:not(:disabled) { background: var(--line); }
 button:disabled { opacity: .45; cursor: default; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* Apparence claire (réglage ☀ dans l'en-tête). Courbe, barre d'évaluation et échiquier gardent leurs couleurs. */
+html.ui-light, body.ui-light {
+  --ink: #f4f1ea; --panel: #ffffff; --panel-2: #ebe6db; --line: #d3ccbd; --chalk: #1f2933; --muted: #5d6877;
+  --accent: #e2b04a; --accent-ink: #8a5d00; --good: #6c7f94; --excellent: #6f9a3e; --best: #4f8f3a; --inaccuracy: #d9a21b;
+  color-scheme: light;
+}
+body.ui-light button:hover:not(:disabled) { background: var(--line); }
+
 /* Écrans tactiles : cibles plus grandes, pas de zoom automatique sur les champs. */
 @media (pointer: coarse) {
   button { min-height: 2.6rem; }

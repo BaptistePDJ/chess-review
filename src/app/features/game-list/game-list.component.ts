@@ -87,7 +87,7 @@ function openingOf(pgn: string): string {
     small, .meta, .muted { color: var(--muted); font-size: .82rem; }
     .elo { font-weight: 400; }
     .meta { display: grid; justify-items: end; gap: .2rem; }
-    .tag { font-size: .72rem; padding: .05rem .4rem; border-radius: 4px; background: rgba(233, 196, 106, .18); color: var(--accent); }
+    .tag { font-size: .72rem; padding: .05rem .4rem; border-radius: 4px; background: rgba(233, 196, 106, .18); color: var(--accent-ink); }
     .tag.dim { background: var(--panel-2); color: var(--muted); }
     .more { justify-self: center; margin-top: .4rem; }
     .chips .win.on { background: var(--best); border-color: var(--best); }

@@ -2,7 +2,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Component, HostListener, computed, inject, signal } from '@angular/core';
 import { ChessComService } from './core/chesscom.service';
 import { EngineService } from './core/engine.service';
-import { BoardThemeService } from './core/board-theme.service';
+import { BoardThemeService, UiThemeService } from './core/board-theme.service';
 import { ChessComGame } from './core/models';
 import { GameListComponent } from './features/game-list/game-list.component';
 import { OpeningsComponent } from './features/openings/openings.component';
@@ -21,7 +21,8 @@ type Tab = 'games' | 'training' | 'openings' | 'progress';
   template: `
     <main [class.reviewing]="!!selected()">
       <header class="top">
-        <h1><span class="logo" aria-hidden="true">♞&#xFE0E;</span>Bilan de partie</h1>
+        <h1><span class="logo" aria-hidden="true">♞&#xFE0E;</span>Bilan de partie
+          <button class="ui-toggle" (click)="ui.cycle()" [title]="uiLabel()" [attr.aria-label]="uiLabel()">{{ uiIcon() }}</button></h1>
         <div class="search">
           <input #u placeholder="Pseudo chess.com" [value]="username()" (keydown.enter)="search(u.value)" aria-label="Pseudo chess.com"
                  autocapitalize="none" autocomplete="off" spellcheck="false" enterkeyhint="search" />
@@ -123,6 +124,7 @@ type Tab = 'games' | 'training' | 'openings' | 'progress';
     main { max-width: 1100px; margin: 0 auto; padding: 1.5rem 1rem 3rem; display: grid; gap: 1rem; }
     .top { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
     h1 { font-family: var(--serif); font-weight: 600; font-size: 1.8rem; margin: 0; display: flex; align-items: center; gap: .5rem; }
+    .ui-toggle { margin-left: .3rem; padding: .2rem .5rem; min-height: 0; font-size: 1rem; font-family: var(--sans); background: none; border-color: transparent; }
     .logo { display: inline-grid; place-items: center; width: 2.2rem; height: 2.2rem; border-radius: 10px; background: var(--accent);
             color: #1c2530; font-size: 1.6rem; line-height: 1; font-family: "DejaVu Sans", "Segoe UI Symbol", "Noto Sans Symbols 2", serif; }
     .hero { background: linear-gradient(160deg, var(--panel), var(--ink)); border: 1px solid var(--line); border-radius: 12px;
@@ -152,7 +154,7 @@ type Tab = 'games' | 'training' | 'openings' | 'progress';
     .reviewbar .nav button { font-size: .85rem; padding: .4rem .6rem; }
     .muted { color: var(--muted); } .error { color: var(--blunder); }
     .offline { color: var(--inaccuracy, #f0c15c); font-size: .9rem; }
-    .link { background: none; border: none; padding: 0 .2rem; min-height: 0; color: var(--accent); text-decoration: underline; cursor: pointer; font: inherit; }
+    .link { background: none; border: none; padding: 0 .2rem; min-height: 0; color: var(--accent-ink); text-decoration: underline; cursor: pointer; font: inherit; }
     .sync { margin: 0; font-size: .82rem; color: var(--muted); }
     @media (max-width: 600px) {
       main { padding: .8rem .7rem 2rem; gap: .8rem; }
@@ -172,6 +174,9 @@ export class AppComponent {
   private engine = inject(EngineService);
   /** Applique le thème d'échiquier mémorisé dès le lancement. */
   private boardTheme = inject(BoardThemeService);
+  ui = inject(UiThemeService);
+  uiIcon = computed(() => ({ auto: '◐', light: '☀︎', dark: '☾' })[this.ui.mode()]);
+  uiLabel = computed(() => `Apparence : ${({ auto: 'selon le téléphone', light: 'claire', dark: 'sombre' })[this.ui.mode()]} (toucher pour changer)`);
 
   username = signal('');
   games = signal<ChessComGame[]>([]);

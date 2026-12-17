@@ -176,7 +176,7 @@ function shuffle<T>(a: T[]): T[] {
     .line .muted { font-family: var(--sans); }
     .ok { color: var(--best); } .ko { color: var(--blunder); }
     .sub { font-weight: 600; margin-top: .3rem; }
-    .hint { color: var(--accent); }
+    .hint { color: var(--accent-ink); }
     .played { color: var(--muted); font-size: .9rem; }
     .error { color: var(--blunder); }
     .seg { display: flex; gap: .4rem; flex-wrap: wrap; }

@@ -315,7 +315,7 @@ function formatEval(e: PositionEval | null | undefined): string {
     .story li { padding-left: 1rem; position: relative; line-height: 1.35; }
     .story li::before { content: ''; position: absolute; left: 0; top: .45em; width: .45rem; height: .45rem; border-radius: 50%; background: var(--muted); }
     .story li.good::before { background: var(--best); } .story li.bad::before { background: var(--mistake, #e58f2a); }
-    .story .link { background: none; border: none; padding: 0 .2rem; min-height: 0; color: var(--accent); text-decoration: underline; font: inherit; cursor: pointer; }
+    .story .link { background: none; border: none; padding: 0 .2rem; min-height: 0; color: var(--accent-ink); text-decoration: underline; font: inherit; cursor: pointer; }
     .actions { flex-basis: 100%; display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: .4rem; }
     .actions > * { font-size: .9rem; text-align: center; }
     .ext { display: inline-flex; align-items: center; justify-content: center; padding: .5rem .9rem; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); color: inherit; text-decoration: none; }
@@ -331,7 +331,7 @@ function formatEval(e: PositionEval | null | undefined): string {
     .clock { font-variant-numeric: tabular-nums; background: var(--panel); border-radius: 4px; padding: .15rem .5rem; font-size: .9rem; color: var(--muted); }
     .clock.run { background: var(--chalk); color: #1c2530; }
     small { color: var(--muted); font-weight: 400; }
-    .eval { font-variant-numeric: tabular-nums; color: var(--accent); }
+    .eval { font-variant-numeric: tabular-nums; color: var(--accent-ink); }
     .controls { display: grid; grid-template-columns: repeat(5, 1fr); gap: .4rem; }
     .controls .play { font-size: 1.05rem; line-height: 1; }
     .controls .on { background: var(--accent); border-color: var(--accent); color: #1c2530; }
@@ -339,10 +339,10 @@ function formatEval(e: PositionEval | null | undefined): string {
     .tools button { padding: .45rem .3rem; font-size: .88rem; white-space: nowrap; }
     .coach { background: var(--panel); border-radius: 8px; padding: .7rem .8rem; display: grid; gap: .35rem; min-height: 3.2rem; }
     .coach-head { display: flex; gap: .55rem; align-items: center; flex-wrap: wrap; }
-    .coach-eval { margin-left: auto; color: var(--accent); font-variant-numeric: tabular-nums; font-size: .9rem; }
+    .coach-eval { margin-left: auto; color: var(--accent-ink); font-variant-numeric: tabular-nums; font-size: .9rem; }
     .deep { display: grid; gap: .3rem; border-top: 1px solid var(--line); padding-top: .45rem; justify-items: start; }
     .deep-line { display: flex; gap: .6rem; align-items: baseline; background: transparent; border: 0; padding: .2rem 0; text-align: left; min-height: 0; }
-    .deep-line b { font-variant-numeric: tabular-nums; min-width: 3.2rem; color: var(--accent); }
+    .deep-line b { font-variant-numeric: tabular-nums; min-width: 3.2rem; color: var(--accent-ink); }
     .coach-time { margin: 0; font-size: .8rem; color: var(--muted); }
     .coach-line { margin: 0; font-size: .9rem; line-height: 1.35; }
     .coach-pv { display: flex; gap: .4rem .6rem; align-items: center; flex-wrap: wrap; font-size: .85rem; border-top: 1px solid var(--line); padding-top: .4rem; }
