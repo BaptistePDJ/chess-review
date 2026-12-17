@@ -138,7 +138,11 @@ Constats après comparaison avec chess.com :
   (barre « analyse précise » discrète) ; on peut déjà naviguer et explorer pendant ce temps
 - L'exploration d'une variante passe devant les analyses en attente
 - Chaque recherche est plafonnée en temps (2,5 s ; 4 s à partir de la profondeur 14) pour éviter les positions pathologiques
-- Évaluations de chaque partie mises en cache dans `localStorage` (40 analyses max) : rouvrir une partie est instantané
+- Évaluations de chaque partie mises en cache dans `localStorage` (100 analyses max, les plus anciennes libérées si le
+  stockage est plein) : rouvrir une partie est instantané
+- Moteur préchauffé au lancement ; un moteur qui ne répond plus est remplacé automatiquement
+- Démarrage : sans zone.js (détection des changements par signaux) et écran de bilan chargé à la demande :
+  code initial 406 → 277 ko (118 → 80 ko compressés)
 - Entraînement : balayage et vérification en parallèle, cache par partie
 
 ## Bilan d'une partie (écran de revue)
