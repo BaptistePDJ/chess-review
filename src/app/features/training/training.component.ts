@@ -134,8 +134,12 @@ function shuffle<T>(a: T[]): T[] {
                 <button (click)="next()">Passer</button>
               } @else if (resolved()) {
                 <button class="primary" (click)="next()">{{ isLast() ? 'Terminer' : 'Suivant →' }}</button>
+                @if (lineText()) { <button (click)="playLine()" [disabled]="linePlaying()">▶ Voir la suite</button> }
               }
             </div>
+            @if (resolved() && lineText()) {
+              <p class="line"><span class="muted">Suite du moteur :</span> {{ lineText() }}</p>
+            }
           </div>
         </section>
       </div>
@@ -165,6 +169,8 @@ function shuffle<T>(a: T[]): T[] {
     .review-box { display: flex; gap: .6rem; align-items: center; justify-content: space-between; flex-wrap: wrap;
                   border: 1px dashed var(--line); border-radius: 8px; padding: .6rem .8rem; }
     .muted, .ctx { color: var(--muted); font-size: .9rem; }
+    .line { font-size: .88rem; } .line { font-family: ui-monospace, Menlo, Consolas, monospace; }
+    .line .muted { font-family: var(--sans); }
     .ok { color: var(--best); } .ko { color: var(--blunder); }
     .sub { font-weight: 600; margin-top: .3rem; }
     .hint { color: var(--accent); }
@@ -337,7 +343,62 @@ export class TrainingComponent implements OnDestroy {
     this.loadProblem(0);
   }
 
+  // ---------- suite du moteur ----------
+  linePlaying = signal(false);
+  private lineTimer?: ReturnType<typeof setInterval>;
+
+  /** Variante principale du moteur depuis la position du problème (meilleur coup puis suite). */
+  lineText = computed(() => {
+    const p = this.current();
+    const pv = p?.evalBefore.pv ?? [];
+    if (!p || pv.length < 2) return '';
+    const g = new Chess(p.fen);
+    const out: string[] = [];
+    const startPly = p.ply - 1;
+    for (const [k, u] of pv.slice(0, 8).entries()) {
+      try {
+        const mv = g.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] });
+        const ply = startPly + k + 1;
+        out.push(ply % 2 ? `${Math.ceil(ply / 2)}. ${mv.san}` : k === 0 ? `${ply / 2}... ${mv.san}` : mv.san);
+      } catch {
+        break;
+      }
+    }
+    return out.join(' ');
+  });
+
+  /** Rejoue la suite du moteur sur l'échiquier, un coup toutes les 0,9 s. */
+  playLine(): void {
+    const p = this.current();
+    const pv = p?.evalBefore.pv ?? [];
+    if (!p || !pv.length) return;
+    this.stopLine();
+    const g = new Chess(p.fen);
+    this.boardFen.set(p.fen);
+    this.lastMove.set(p.lastMove);
+    this.badge.set(null);
+    this.linePlaying.set(true);
+    let k = 0;
+    this.lineTimer = setInterval(() => {
+      const u = pv[k++];
+      if (!u || k > 8) return this.stopLine();
+      try {
+        const mv = g.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] });
+        this.boardFen.set(mv.after);
+        this.lastMove.set([mv.from, mv.to]);
+      } catch {
+        this.stopLine();
+      }
+    }, 900);
+  }
+
+  private stopLine(): void {
+    clearInterval(this.lineTimer);
+    this.linePlaying.set(false);
+  }
+
   private loadProblem(i: number): void {
+    this.stopLine();
     this.solveCtrl?.abort();
     this.solveCtrl = new AbortController();
     this.index.set(i);
@@ -495,5 +556,6 @@ export class TrainingComponent implements OnDestroy {
   ngOnDestroy(): void {
     this.scanCtrl?.abort();
     this.solveCtrl?.abort();
+    this.stopLine();
   }
 }
