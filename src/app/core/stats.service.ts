@@ -159,4 +159,3 @@ export function openingFromPgn(pgn: string): string {
   const cut = words.findIndex((w, i) => i >= 2 && /^(Defense|Opening|Gambit|Game|Attack|System|Variation)$/i.test(words[i - 1] ?? ''));
   return (cut > 0 ? words.slice(0, cut) : words.slice(0, 3)).join(' ');
 }
-
