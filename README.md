@@ -166,7 +166,9 @@ Constats après comparaison avec chess.com :
 - « Analyser cette position » : 3 meilleures lignes (MultiPV 3, profondeur + 4), chacune rejouable
 - « ⚠ Que menace l'adversaire ? » : coup que jouerait l'adversaire s'il pouvait rejouer (flèche rouge), menace de mat
   signalée ; « pas de menace sérieuse » si ce coup ne change presque rien
-- « Le moteur répond » : en exploration, Stockfish joue contre toi depuis n'importe quelle position
+- « Le moteur répond » : en exploration, Stockfish joue contre toi depuis n'importe quelle position, au niveau choisi
+  (Maximum, Fort ≈ 2000, Club ≈ 1500, Débutant ≈ 1000 : en dessous du maximum il choisit au hasard parmi ses coups
+  qui ne perdent pas plus d'une certaine marge, sans jamais rater un mat)
 - En exploration, un coup faible est expliqué comme dans la partie (réponse adverse, pièce perdue, mat)
 - Bouton retour d'Android : ferme les Réglages, revient à l'onglet Parties depuis les autres onglets, puis à la liste
   depuis un bilan ; « ‹ Plus récente / Plus ancienne › » passe d'une partie à l'autre

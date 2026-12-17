@@ -18,6 +18,12 @@ import { EvalGraphComponent } from '../eval-graph/eval-graph.component';
 
 const DEPTH_KEY = 'chess-review:depth';
 const QUICK_DEPTH = 10;
+const ENGINE_LEVEL_KEY = 'chess-review:engine-level';
+function readEngineLevel(): number {
+  const n = parseInt(globalThis.localStorage?.getItem(ENGINE_LEVEL_KEY) ?? '', 10);
+  return n >= 0 && n <= 3 ? n : 0;
+}
+
 function readDepth(): number {
   const d = parseInt(globalThis.localStorage?.getItem(DEPTH_KEY) ?? '', 10);
   return [12, 14, 16, 18, 20].includes(d) ? d : 16;
@@ -71,6 +77,11 @@ function formatEval(e: PositionEval | null | undefined): string {
               <span><strong>Exploration</strong> depuis {{ baseLabel() }}</span>
               <button class="toggle small-t" [class.on]="vsEngine()" (click)="vsEngine.set(!vsEngine())" [attr.aria-pressed]="vsEngine()"
                       title="Stockfish répond à chacun de tes coups">🤖 Le moteur répond</button>
+              @if (vsEngine()) {
+                <select class="lvl" [value]="engineLevel()" (change)="setEngineLevel(+$any($event.target).value)" aria-label="Niveau du moteur">
+                  @for (l of engineLevels; track l.id) { <option [value]="l.id" [selected]="l.id === engineLevel()">{{ l.label }}</option> }
+                </select>
+              }
               <button class="primary" (click)="resume()">Reprendre</button>
             </div>
             @if (ex.moves.length) {
@@ -314,12 +325,12 @@ function formatEval(e: PositionEval | null | undefined): string {
           </label>
           <label>Moteurs en parallèle
             <select [value]="engine.maxWorkers()" (change)="engine.setMaxWorkers(+$any($event.target).value)">
-              @for (n of workerChoices; track n) { <option [value]="n">{{ n }}</option> }
+              @for (n of workerChoices; track n) { <option [value]="n" [selected]="n === engine.maxWorkers()">{{ n }}</option> }
             </select>
           </label>
           <label>Échiquier
             <select [value]="boardTheme.theme()" (change)="boardTheme.set($any($event.target).value)">
-              @for (t of boardThemes; track t.id) { <option [value]="t.id">{{ t.label }}</option> }
+              @for (t of boardThemes; track t.id) { <option [value]="t.id" [selected]="t.id === boardTheme.theme()">{{ t.label }}</option> }
             </select>
           </label>
           <button class="toggle" [class.on]="sound.enabled()" (click)="sound.toggle()" [attr.aria-pressed]="sound.enabled()">
@@ -342,6 +353,7 @@ function formatEval(e: PositionEval | null | undefined): string {
   styles: [`
     .study { background: none; border: none; padding: 0 .3rem; min-height: 0; color: var(--accent-ink); text-decoration: underline; font-size: .8rem; cursor: pointer; }
     .book-exit { color: var(--book); }
+    .lvl { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: .2rem .3rem; font-size: .8rem; max-width: 9.5rem; }
     .threat { margin: .3rem 0 0; font-size: .85rem; color: var(--loss-ink); animation: fade-up 200ms ease-out; }
     .threat.none { color: var(--muted); }
     .cc { color: var(--muted); font-size: .75rem; }
@@ -1430,7 +1442,36 @@ export class ReviewComponent implements OnDestroy {
     void this.evaluateExplored(move, moves.length).then(() => this.engineReply(move));
   }
 
-  /** Mode « le moteur répond » : après le coup de l'utilisateur, Stockfish joue son meilleur coup. */
+  // Niveau du moteur qui répond : en dessous du maximum, il choisit parmi ses 4 meilleurs coups ceux qui ne perdent
+  // pas plus qu'une certaine marge (tirage au hasard) : il commet alors des imprécisions, voire des erreurs.
+  readonly engineLevels = [
+    { id: 0, label: 'Maximum', margin: 0 },
+    { id: 1, label: 'Fort (≈ 2000)', margin: 40 },
+    { id: 2, label: 'Club (≈ 1500)', margin: 120 },
+    { id: 3, label: 'Débutant (≈ 1000)', margin: 300 },
+  ];
+  engineLevel = signal(readEngineLevel());
+  setEngineLevel(id: number): void {
+    this.engineLevel.set(id);
+    try { localStorage.setItem(ENGINE_LEVEL_KEY, String(id)); } catch { /* ignoré */ }
+  }
+
+  /** Coup du moteur selon le niveau choisi (meilleur coup au niveau maximum). */
+  private async pickReply(fen: string, best: string, signal: AbortSignal): Promise<string> {
+    const margin = this.engineLevels.find((l) => l.id === this.engineLevel())?.margin ?? 0;
+    if (!margin) return best;
+    const ev = await this.reviews.evaluate(fen, 10, signal, { multiPv: 4, priority: true });
+    const lines = (ev.lines ?? []).filter((l) => l.pv[0]);
+    if (lines.length < 2) return best;
+    const sign = fen.split(' ')[1] === 'w' ? 1 : -1;
+    const score = (l: { cp: number; mate: number | null }) => sign * (l.mate != null ? Math.sign(l.mate) * 10000 : l.cp);
+    const top = score(lines[0]);
+    // Jamais un mat raté quand il y en a un (le moteur reste crédible) ; sinon, coups à moins de « margin » du meilleur.
+    const ok = lines[0].mate != null && score(lines[0]) > 0 ? [lines[0]] : lines.filter((l) => top - score(l) <= margin);
+    return ok[Math.floor(Math.random() * ok.length)].pv[0];
+  }
+
+  /** Mode « le moteur répond » : après le coup de l'utilisateur, Stockfish joue (meilleur coup, ou selon le niveau). */
   private async engineReply(after: ExploredMove): Promise<void> {
     if (!this.vsEngine()) return;
     // (les coups sont recopiés à chaque évaluation : on compare la position, pas l'objet)
@@ -1439,18 +1480,24 @@ export class ReviewComponent implements OnDestroy {
     if (!ex || !isLast(ex)) return;
     const ev = ex.evals[ex.index];
     if (!ev?.bestMove) return;
-    await new Promise((res) => setTimeout(res, 250));
+    const ctrl = (this.exploreCtrl ??= new AbortController());
+    let uci = ev.bestMove;
+    try {
+      [uci] = await Promise.all([this.pickReply(after.fenAfter, ev.bestMove, ctrl.signal), new Promise((res) => setTimeout(res, 250))]);
+    } catch {
+      return;
+    }
     const cur = this.explore();
     if (!cur || !isLast(cur)) return; // l'utilisateur a bougé entre-temps
     let mv;
     try {
-      mv = new Chess(after.fenAfter).move({ from: ev.bestMove.slice(0, 2), to: ev.bestMove.slice(2, 4), promotion: ev.bestMove[4] });
+      mv = new Chess(after.fenAfter).move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
     } catch {
       return;
     }
     const reply: ExploredMove = {
-      san: mv.san, uci: ev.bestMove, from: mv.from, to: mv.to, color: mv.color,
-      fenBefore: after.fenAfter, fenAfter: mv.after, cls: 'best', bestSan: mv.san,
+      san: mv.san, uci, from: mv.from, to: mv.to, color: mv.color,
+      fenBefore: after.fenAfter, fenAfter: mv.after, cls: uci === ev.bestMove ? 'best' : null, bestSan: this.reviews.sanOf(after.fenAfter, ev.bestMove),
     };
     this.explore.set({ ...cur, moves: [...cur.moves, reply], evals: [...cur.evals, null], index: cur.moves.length + 1 });
     this.sound.move(reply.san);

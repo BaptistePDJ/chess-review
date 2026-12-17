@@ -30,7 +30,7 @@ import { BackupComponent } from '../backup/backup.component';
       <label class="row">
         <span class="k">Échiquier</span>
         <select [value]="board.theme()" (change)="board.set($any($event.target).value)">
-          @for (t of boardThemes; track t.id) { <option [value]="t.id">{{ t.label }}</option> }
+          @for (t of boardThemes; track t.id) { <option [value]="t.id" [selected]="t.id === board.theme()">{{ t.label }}</option> }
         </select>
       </label>
 
@@ -58,7 +58,7 @@ import { BackupComponent } from '../backup/backup.component';
       <label class="row">
         <span class="k">Moteurs en parallèle <small>(plus = plus rapide, plus de mémoire)</small></span>
         <select [value]="engine.maxWorkers()" (change)="engine.setMaxWorkers(+$any($event.target).value)">
-          @for (n of workerChoices; track n) { <option [value]="n">{{ n }}</option> }
+          @for (n of workerChoices; track n) { <option [value]="n" [selected]="n === engine.maxWorkers()">{{ n }}</option> }
         </select>
       </label>
 
