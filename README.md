@@ -138,9 +138,11 @@ Constats après comparaison avec chess.com :
   automatique (▷ ou barre d'espace) ; sons de coups (désactivables) ; choix de la pièce de **promotion**
 - **Pendules** et temps passé sur chaque coup (commentaires `[%clk]` des PGN chess.com) ; pièces prises et avance matérielle
 - « Copier le PGN annoté » : symboles (!!, !, ?!, ?, ??), `[%eval]` et meilleur coup en commentaire (importable sur Lichess)
+- « Analyser cette position » : 3 meilleures lignes (MultiPV 3, profondeur + 4), chacune rejouable
+- « Le moteur répond » : en exploration, Stockfish joue contre toi depuis n'importe quelle position
 - Bouton retour d'Android : revient à la liste des parties
 
 ## Pistes suivantes
 
-- Analyse en MultiPV 2–3 à la demande sur une position, cache IndexedDB des analyses
+- Cache IndexedDB des analyses (au-delà de 40 parties)
 - Statistiques par ouverture plus fines (positions où tu sors de la théorie)

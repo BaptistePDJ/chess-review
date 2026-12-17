@@ -147,6 +147,26 @@ function formatEval(e: PositionEval | null | undefined): string {
                 <span class="muted">Position de départ. Avance avec ▶ ou touche un coup de la liste.</span>
               }
             }
+            <div class="deep">
+              @if (deep(); as d) {
+                @if (d.fen === fen()) {
+                  @if (d.lines.length) {
+                    <span class="muted">Analyse approfondie (profondeur {{ d.depth }}) :</span>
+                    @for (l of d.lines; track $index) {
+                      <button class="deep-line" (click)="playLine(d.basePly, d.fen, l.pv, d.ev)">
+                        <b>{{ l.eval }}</b> <span class="pv">{{ l.text }}</span>
+                      </button>
+                    }
+                  } @else {
+                    <span class="muted">Analyse approfondie en cours…</span>
+                  }
+                } @else {
+                  <button class="small" (click)="deepAnalyze()">🔍 Analyser cette position (3 lignes)</button>
+                }
+              } @else {
+                <button class="small" (click)="deepAnalyze()">🔍 Analyser cette position (3 lignes)</button>
+              }
+            </div>
           </div>
         }
 
@@ -268,6 +288,9 @@ function formatEval(e: PositionEval | null | undefined): string {
     .coach { background: var(--panel); border-radius: 8px; padding: .7rem .8rem; display: grid; gap: .35rem; min-height: 3.2rem; }
     .coach-head { display: flex; gap: .55rem; align-items: center; flex-wrap: wrap; }
     .coach-eval { margin-left: auto; color: var(--accent); font-variant-numeric: tabular-nums; font-size: .9rem; }
+    .deep { display: grid; gap: .3rem; border-top: 1px solid var(--line); padding-top: .45rem; justify-items: start; }
+    .deep-line { display: flex; gap: .6rem; align-items: baseline; background: transparent; border: 0; padding: .2rem 0; text-align: left; min-height: 0; }
+    .deep-line b { font-variant-numeric: tabular-nums; min-width: 3.2rem; color: var(--accent); }
     .coach-time { margin: 0; font-size: .8rem; color: var(--muted); }
     .coach-line { margin: 0; font-size: .9rem; line-height: 1.35; }
     .coach-pv { display: flex; gap: .4rem .6rem; align-items: center; flex-wrap: wrap; font-size: .85rem; border-top: 1px solid var(--line); padding-top: .4rem; }
@@ -489,8 +512,38 @@ export class ReviewComponent implements OnDestroy {
     return out.join(' ');
   }
 
+  /** Analyse MultiPV 3 plus profonde de la position affichée (à la demande). */
+  deep = signal<{
+    fen: string; basePly: number; depth: number; ev?: PositionEval; lines: { eval: string; text: string; pv: string[] }[];
+  } | null>(null);
+  private deepCtrl?: AbortController;
+
+  async deepAnalyze(): Promise<void> {
+    const fen = this.fen();
+    const ex = this.explore();
+    // Ligne rejouée depuis la position affichée : en exploration, depuis la position de la variante.
+    const basePly = ex ? -1 : this.ply();
+    const depth = Math.min(22, this.depth() + 4);
+    this.deepCtrl?.abort();
+    const ctrl = (this.deepCtrl = new AbortController());
+    this.deep.set({ fen, basePly, depth, lines: [] });
+    try {
+      const ev = await this.engine.evaluate(fen, depth, ctrl.signal, { multiPv: 3, priority: true });
+      if (ctrl.signal.aborted || this.deep()?.fen !== fen) return;
+      const ply = ex ? ex.basePly + ex.index : this.ply();
+      const lines = (ev.lines ?? [{ cp: ev.cp, mate: ev.mate, pv: ev.pv ?? [] }]).map((l) => ({
+        eval: formatEval({ cp: l.cp, mate: l.mate, bestMove: '' }),
+        text: this.pvText(fen, l.pv, ply),
+        pv: l.pv,
+      }));
+      this.deep.set({ fen, basePly: ex ? ex.basePly : basePly, depth, ev, lines });
+    } catch (e) {
+      if ((e as Error).name !== 'AbortError') this.error.set((e as Error).message || "L'analyse a échoué.");
+    }
+  }
+
   /** Rejoue une variante du moteur en mode exploration (chaque coup est ensuite évalué). */
-  async playLine(basePly: number, fen: string, pv: string[]): Promise<void> {
+  async playLine(basePly: number, fen: string, pv: string[], baseEval?: PositionEval): Promise<void> {
     const r = this.review();
     if (!r || this.progress()) return;
     this.stopExplore();
@@ -506,7 +559,7 @@ export class ReviewComponent implements OnDestroy {
       }
     }
     if (!moves.length) return;
-    this.explore.set({ basePly, baseFen: fen, moves, evals: [r.evals[basePly], ...moves.map(() => null)], index: 1 });
+    this.explore.set({ basePly, baseFen: fen, moves, evals: [baseEval ?? r.evals[basePly], ...moves.map(() => null)], index: 1 });
     for (let k = 0; k < moves.length; k++) {
       if (this.explore()?.moves[k] !== moves[k]) return;
       await this.evaluateExplored(moves[k], k + 1);

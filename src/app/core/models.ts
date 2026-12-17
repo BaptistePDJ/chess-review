@@ -26,6 +26,8 @@ export interface PositionEval {
   depth?: number; // profondeur atteinte par le moteur
   pv?: string[]; // variante principale (UCI), depuis cette position
   secondCp?: number | null; // 2e meilleure ligne (Blancs), si elle existe — sert à repérer les « coups uniques »
+  /** Toutes les lignes MultiPV (Blancs), si demandées. */
+  lines?: { cp: number; mate: number | null; pv: string[] }[];
 }
 
 export type MoveClass = 'brilliant' | 'great' | 'best' | 'excellent' | 'good' | 'book' | 'inaccuracy' | 'mistake' | 'blunder';

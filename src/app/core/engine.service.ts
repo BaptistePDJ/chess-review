@@ -241,6 +241,7 @@ export class EngineService {
             depth: first?.depth,
             pv: first?.pv ?? [],
             secondCp: lines.get(2)?.cp ?? null,
+            lines: job.multiPv > 2 ? [...lines.entries()].sort((x, y) => x[0] - y[0]).map(([, l]) => ({ cp: l.cp, mate: l.mate, pv: l.pv })) : undefined,
           });
         }
         // Différé : laisse la file qui vient d'être servie soumettre sa position suivante,
