@@ -1,0 +1,393 @@
+import { Component, OnDestroy, computed, inject, input, output, signal } from '@angular/core';
+import { ChessComGame, outcomeFor } from '../../core/models';
+import { OpeningBookService } from '../../core/opening-book.service';
+import { ReviewService } from '../../core/review.service';
+import { GameStat, PHASE_LABELS, Phase, StatsService } from '../../core/stats.service';
+
+const CLASS_LABELS: Record<string, string> = { bullet: 'Bullet', blitz: 'Blitz', rapid: 'Rapide', daily: 'Par jour', classical: 'Classique' };
+const OUTCOME_LABELS = { win: 'Victoire', draw: 'Nulle', loss: 'Défaite' } as const;
+const BATCH_DEPTH = 12;
+const W = 320;
+const H = 150;
+const PAD = { l: 26, r: 8, t: 10, b: 18 };
+
+const mean = (a: number[]) => (a.length ? a.reduce((s, x) => s + x, 0) / a.length : 0);
+
+/** Onglet « Progrès » : tendances sur les parties analysées du joueur. */
+@Component({
+  selector: 'app-progress',
+  standalone: true,
+  template: `
+    <div class="batch">
+      @if (batch(); as b) {
+        <div class="batch-run" role="status">
+          <span>Analyse des parties : {{ b.game }}/{{ b.games }} · position {{ b.done }}/{{ b.total }}</span>
+          <progress [value]="b.game - 1 + (b.total ? b.done / b.total : 0)" [max]="b.games"></progress>
+          <button (click)="stop()">Arrêter</button>
+        </div>
+      } @else {
+        <div class="batch-ask">
+          <p>
+            @if (pending().length) {
+              <strong>{{ pending().length }}</strong> de tes parties chargées ne sont pas encore analysées.
+            } @else if (games().length) {
+              Toutes tes parties chargées sont analysées.
+            } @else {
+              Charge tes parties (onglet Parties) pour les analyser ici.
+            }
+          </p>
+          @if (pending().length) {
+            <div class="row">
+              @for (n of batchSizes(); track n) {
+                <button [class.primary]="$first" (click)="runBatch(n)">Analyser {{ n === pending().length ? 'tout' : n }}</button>
+              }
+            </div>
+            <p class="hint">Analyse rapide (profondeur {{ batchDepth }}) : quelques secondes par partie. Tu peux changer d'onglet pendant ce temps.</p>
+          }
+        </div>
+      }
+    </div>
+
+    @if (stats().length < 2) {
+      <div class="empty">
+        <h2>Suis tes progrès</h2>
+        <p class="muted">Chaque partie que tu analyses alimente cette page : précision dans le temps, phase de jeu la plus faible,
+          ouvertures qui te réussissent. Il faut au moins deux parties analysées.</p>
+      </div>
+    } @else {
+      <div class="tiles">
+        <div class="tile"><span class="k">Parties analysées</span><span class="v">{{ stats().length }}</span></div>
+        <div class="tile">
+          <span class="k">Précision moyenne</span><span class="v">{{ avgAcc().toFixed(1) }} %</span>
+          @if (trend(); as t) {
+            <span class="d" [class.up]="t > 0" [class.down]="t < 0">{{ t > 0 ? '▲' : '▼' }} {{ abs(t).toFixed(1) }} sur les 10 dernières</span>
+          }
+        </div>
+        <div class="tile"><span class="k">Gaffes par partie</span><span class="v">{{ blundersPerGame().toFixed(1) }}</span></div>
+        <div class="tile"><span class="k">Score</span><span class="v">{{ score() }} %</span></div>
+      </div>
+
+      <section class="card">
+        <h3>Précision partie après partie</h3>
+        <div class="legend">
+          <span><i class="dot win"></i>Victoire</span><span><i class="dot draw"></i>Nulle</span><span><i class="dot loss"></i>Défaite</span>
+          <span><i class="ln"></i>Moyenne sur 5 parties</span>
+        </div>
+        <svg [attr.viewBox]="'0 0 ' + w + ' ' + h" class="chart" role="img" aria-label="Précision par partie analysée, dans l'ordre chronologique">
+          @for (g of grid(); track g.v) {
+            <line [attr.x1]="pad.l" [attr.x2]="w - pad.r" [attr.y1]="g.y" [attr.y2]="g.y" class="grid" />
+            <text [attr.x]="pad.l - 4" [attr.y]="g.y + 3" class="axis" text-anchor="end">{{ g.v }}</text>
+          }
+          <polyline [attr.points]="avgLine()" class="avg" />
+          @for (p of points(); track p.s.id) {
+            <g (click)="selected.set(p.s)" class="pt" [class.sel]="selected()?.id === p.s.id">
+              <circle [attr.cx]="p.x" [attr.cy]="p.y" r="11" class="hit" />
+              <circle [attr.cx]="p.x" [attr.cy]="p.y" r="4" [attr.class]="'mark ' + p.s.outcome">
+                <title>{{ p.s.opponent }} · {{ p.s.accuracy.toFixed(1) }} %</title>
+              </circle>
+            </g>
+          }
+        </svg>
+        @if (selected(); as s) {
+          <div class="sel-info">
+            <span><strong>{{ outcomeLabel[s.outcome] }}</strong> contre {{ s.opponent }} ({{ s.opponentRating }}) · {{ date(s.date) }}</span>
+            <span>Précision {{ s.accuracy.toFixed(1) }} % (adversaire {{ s.opponentAccuracy.toFixed(1) }} %)</span>
+            @if (gameOf(s); as g) { <button class="small" (click)="open.emit(g)">Ouvrir le bilan</button> }
+          </div>
+        } @else {
+          <p class="hint">Touche un point pour voir la partie.</p>
+        }
+      </section>
+
+      <section class="card">
+        <h3>Par phase de jeu</h3>
+        @for (ph of phases(); track ph.key) {
+          <div class="bar-row">
+            <span class="bl">{{ ph.label }} @if (ph.weak) { <em class="weak">point faible</em> }</span>
+            <span class="track"><span class="fill" [style.width.%]="ph.acc"></span></span>
+            <span class="bv">{{ ph.moves ? ph.acc.toFixed(0) + ' %' : '—' }}</span>
+          </div>
+        }
+        <p class="hint">Précision moyenne de tes coups dans chaque phase (ouverture : 10 premiers coups ; finale : 6 pièces ou moins hors pions).</p>
+        @if (weakTip(); as tip) { <p class="tip">{{ tip }}</p> }
+      </section>
+
+      <div class="two">
+        <section class="card">
+          <h3>Par cadence</h3>
+          <table>
+            <thead><tr><th>Cadence</th><th>Parties</th><th>Score</th><th>Précision</th></tr></thead>
+            <tbody>
+              @for (c of byCadence(); track c.key) {
+                <tr><td>{{ c.label }}</td><td>{{ c.n }}</td><td>{{ c.score }} %</td><td>{{ c.acc.toFixed(1) }}</td></tr>
+              }
+            </tbody>
+          </table>
+        </section>
+        <section class="card">
+          <h3>Ouvertures</h3>
+          <table>
+            <thead><tr><th>Ouverture</th><th>Parties</th><th>Score</th><th>Précision</th></tr></thead>
+            <tbody>
+              @for (o of byOpening(); track o.key) {
+                <tr><td>{{ o.label }} <small>{{ o.color === 'w' ? 'Blancs' : 'Noirs' }}</small></td><td>{{ o.n }}</td><td>{{ o.score }} %</td><td>{{ o.acc.toFixed(1) }}</td></tr>
+              }
+            </tbody>
+          </table>
+        </section>
+      </div>
+
+      <details class="card">
+        <summary>Toutes les parties analysées ({{ stats().length }})</summary>
+        <table>
+          <thead><tr><th>Date</th><th>Adversaire</th><th>Résultat</th><th>Précision</th><th>Gaffes</th></tr></thead>
+          <tbody>
+            @for (s of reversed(); track s.id) {
+              <tr (click)="selected.set(s)">
+                <td>{{ date(s.date) }}</td><td>{{ s.opponent }}</td><td [class]="s.outcome">{{ outcomeLabel[s.outcome] }}</td>
+                <td>{{ s.accuracy.toFixed(1) }}</td><td>{{ s.counts.blunder ?? 0 }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+        <button class="small danger" (click)="reset()">Effacer ces statistiques</button>
+      </details>
+    }
+  `,
+  styles: [`
+    :host { display: grid; gap: 1rem; }
+    .batch-ask, .batch-run, .empty, .card { background: var(--panel); border-radius: 8px; padding: .8rem 1rem; }
+    .batch-ask p, .empty p { margin: 0; }
+    .batch-ask { display: grid; gap: .6rem; }
+    .batch-run { display: grid; gap: .5rem; }
+    .batch-run progress { width: 100%; accent-color: var(--accent); }
+    .row { display: flex; gap: .5rem; flex-wrap: wrap; }
+    .primary { background: var(--accent); border-color: var(--accent); color: #1c2530; font-weight: 600; }
+    .hint { color: var(--muted); font-size: .82rem; margin: 0; }
+    .muted { color: var(--muted); }
+    .empty h2 { margin: 0 0 .4rem; font-family: var(--serif); font-weight: 600; }
+    .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: .6rem; }
+    .tile { background: var(--panel); border-radius: 8px; padding: .7rem .8rem; display: grid; gap: .15rem; }
+    .k { color: var(--muted); font-size: .8rem; }
+    .v { font-family: var(--serif); font-size: 1.7rem; font-variant-numeric: tabular-nums; }
+    .d { font-size: .78rem; color: var(--muted); } .d.up { color: var(--best); } .d.down { color: var(--blunder); }
+    .card { display: grid; gap: .6rem; }
+    h3 { margin: 0; font-size: 1rem; }
+    .legend { display: flex; gap: .4rem .9rem; flex-wrap: wrap; font-size: .78rem; color: var(--muted); }
+    .legend span { display: inline-flex; align-items: center; gap: .35rem; }
+    .dot { width: .6rem; height: .6rem; border-radius: 50%; display: inline-block; }
+    .dot.win { background: var(--best); } .dot.draw { background: var(--good); } .dot.loss { background: var(--blunder); }
+    .ln { width: 1rem; height: 2px; background: var(--accent); display: inline-block; }
+    .chart { width: 100%; height: auto; display: block; overflow: visible; }
+    .grid { stroke: var(--line); stroke-width: 1; vector-effect: non-scaling-stroke; }
+    .axis { fill: var(--muted); font-size: 8px; }
+    .avg { fill: none; stroke: var(--accent); stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+    .pt { cursor: pointer; }
+    .hit { fill: transparent; }
+    .mark { stroke: var(--panel); stroke-width: 1.5; }
+    .mark.win { fill: var(--best); } .mark.draw { fill: var(--good); } .mark.loss { fill: var(--blunder); }
+    .pt.sel .mark { stroke: var(--chalk); stroke-width: 2; }
+    .sel-info { display: grid; gap: .2rem; font-size: .88rem; justify-items: start; }
+    .small { padding: .25rem .6rem; font-size: .82rem; min-height: 0; }
+    .bar-row { display: grid; grid-template-columns: 8.5rem 1fr 3rem; gap: .6rem; align-items: center; font-size: .9rem; }
+    .track { height: .7rem; background: var(--ink); border-radius: 4px; overflow: hidden; }
+    .fill { display: block; height: 100%; background: var(--accent); border-radius: 0 4px 4px 0; }
+    .bv { text-align: right; font-variant-numeric: tabular-nums; }
+    .weak { font-style: normal; font-size: .7rem; color: var(--mistake); margin-left: .3rem; }
+    .tip { margin: 0; font-size: .88rem; border-left: 3px solid var(--accent); padding-left: .6rem; }
+    .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1rem; }
+    table { width: 100%; border-collapse: collapse; font-size: .85rem; font-variant-numeric: tabular-nums; }
+    th { text-align: left; color: var(--muted); font-weight: 500; font-size: .75rem; padding: .25rem .3rem; border-bottom: 1px solid var(--line); }
+    td { padding: .35rem .3rem; border-bottom: 1px solid rgba(59, 74, 94, .5); }
+    td:not(:first-child), th:not(:first-child) { white-space: nowrap; text-align: right; }
+    td small { color: var(--muted); }
+    tbody tr { cursor: default; }
+    td.win { color: var(--best); } td.loss { color: var(--blunder); } td.draw { color: var(--muted); }
+    summary { cursor: pointer; font-weight: 600; }
+    .danger { justify-self: start; color: var(--blunder); }
+    @media (max-width: 600px) { .bar-row { grid-template-columns: 6.8rem 1fr 2.6rem; font-size: .85rem; } }
+  `],
+})
+export class ProgressComponent implements OnDestroy {
+  username = input.required<string>();
+  games = input<ChessComGame[]>([]);
+  open = output<ChessComGame>();
+
+  private statsService = inject(StatsService);
+  private reviews = inject(ReviewService);
+  private book = inject(OpeningBookService);
+  private ctrl?: AbortController;
+
+  readonly w = W;
+  readonly h = H;
+  readonly pad = PAD;
+  readonly batchDepth = BATCH_DEPTH;
+  readonly outcomeLabel = OUTCOME_LABELS;
+  abs = Math.abs;
+
+  selected = signal<GameStat | null>(null);
+  batch = signal<{ game: number; games: number; done: number; total: number } | null>(null);
+
+  stats = computed(() => {
+    this.statsService.all();
+    return this.statsService.forUser(this.username());
+  });
+  reversed = computed(() => [...this.stats()].reverse());
+
+  /** Parties chargées pas encore analysées (les plus récentes d'abord). */
+  pending = computed(() => {
+    const done = new Set(this.stats().map((s) => s.id));
+    return this.games().filter((g) => !done.has(g.url));
+  });
+  batchSizes = computed(() => {
+    const n = this.pending().length;
+    return [...new Set([Math.min(5, n), Math.min(20, n), n])].filter((x) => x > 0);
+  });
+
+  avgAcc = computed(() => mean(this.stats().map((s) => s.accuracy)));
+  blundersPerGame = computed(() => mean(this.stats().map((s) => s.counts.blunder ?? 0)));
+  score = computed(() => {
+    const s = this.stats();
+    return Math.round((mean(s.map((x) => (x.outcome === 'win' ? 1 : x.outcome === 'draw' ? 0.5 : 0))) || 0) * 100);
+  });
+  /** Évolution : précision des 10 dernières parties moins celle des précédentes. */
+  trend = computed(() => {
+    const s = this.stats();
+    if (s.length < 12) return null;
+    const last = s.slice(-10);
+    const before = s.slice(0, -10).slice(-20);
+    return mean(last.map((x) => x.accuracy)) - mean(before.map((x) => x.accuracy));
+  });
+
+  private shown = computed(() => this.stats().slice(-40));
+  private yRange = computed(() => {
+    const lo = Math.min(...this.shown().map((s) => s.accuracy));
+    const min = Math.max(0, Math.floor(Math.min(50, lo) / 10) * 10);
+    return [min, 100] as const;
+  });
+  private sx = (i: number) => {
+    const n = this.shown().length;
+    return PAD.l + (n > 1 ? (i / (n - 1)) * (W - PAD.l - PAD.r) : (W - PAD.l - PAD.r) / 2);
+  };
+  private sy = (v: number) => {
+    const [a, b] = this.yRange();
+    return PAD.t + (1 - (v - a) / (b - a)) * (H - PAD.t - PAD.b);
+  };
+  grid = computed(() => {
+    const [a] = this.yRange();
+    const out: { v: number; y: number }[] = [];
+    for (let v = a; v <= 100; v += a <= 40 ? 20 : 10) out.push({ v, y: this.sy(v) });
+    return out;
+  });
+  points = computed(() => this.shown().map((s, i) => ({ s, x: this.sx(i), y: this.sy(s.accuracy) })));
+  avgLine = computed(() =>
+    this.shown()
+      .map((_, i, arr) => {
+        const win = arr.slice(Math.max(0, i - 4), i + 1);
+        return `${this.sx(i).toFixed(1)},${this.sy(mean(win.map((x) => x.accuracy))).toFixed(1)}`;
+      })
+      .join(' '),
+  );
+
+  phases = computed(() => {
+    const keys: Phase[] = ['opening', 'middlegame', 'endgame'];
+    const rows = keys.map((key) => {
+      let sum = 0;
+      let moves = 0;
+      for (const s of this.stats()) {
+        sum += s.phases[key].acc * s.phases[key].moves;
+        moves += s.phases[key].moves;
+      }
+      return { key, label: PHASE_LABELS[key], acc: moves ? sum / moves : 0, moves, weak: false };
+    });
+    const valid = rows.filter((r) => r.moves >= 20);
+    if (valid.length >= 2) {
+      const worst = valid.reduce((a, b) => (b.acc < a.acc ? b : a));
+      worst.weak = true;
+    }
+    return rows;
+  });
+
+  weakTip = computed(() => {
+    const w = this.phases().find((p) => p.weak);
+    if (!w) return '';
+    if (w.key === 'opening') return "Tes ouvertures te coûtent le plus : l'onglet Ouvertures permet de réviser tes lignes.";
+    if (w.key === 'endgame') return 'Tu perds le plus de précision en finale : prends ton temps quand il reste peu de pièces.';
+    return "Le milieu de jeu est ta phase la moins précise : l'onglet Entraînement reprend tes erreurs.";
+  });
+
+  byCadence = computed(() => {
+    const groups = new Map<string, GameStat[]>();
+    for (const s of this.stats()) groups.set(s.timeClass, [...(groups.get(s.timeClass) ?? []), s]);
+    return [...groups.entries()]
+      .map(([key, list]) => ({ key, label: CLASS_LABELS[key] ?? key, ...this.agg(list) }))
+      .sort((a, b) => b.n - a.n);
+  });
+
+  byOpening = computed(() => {
+    const groups = new Map<string, GameStat[]>();
+    for (const s of this.stats()) {
+      if (!s.opening) continue;
+      const k = `${s.color}|${s.opening}`;
+      groups.set(k, [...(groups.get(k) ?? []), s]);
+    }
+    return [...groups.entries()]
+      .map(([key, list]) => ({ key, label: list[0].opening, color: list[0].color, ...this.agg(list) }))
+      .sort((a, b) => b.n - a.n)
+      .slice(0, 8);
+  });
+
+  private agg(list: GameStat[]) {
+    return {
+      n: list.length,
+      score: Math.round(mean(list.map((x) => (x.outcome === 'win' ? 1 : x.outcome === 'draw' ? 0.5 : 0))) * 100),
+      acc: mean(list.map((x) => x.accuracy)),
+    };
+  }
+
+  date(t: number): string {
+    return new Date(t * 1000).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
+  }
+
+  gameOf(s: GameStat): ChessComGame | undefined {
+    return this.games().find((g) => g.url === s.id);
+  }
+
+  reset(): void {
+    if (confirm('Effacer les statistiques de progrès de ce pseudo ? Les analyses en cache sont conservées.')) {
+      this.statsService.clear(this.username());
+      this.selected.set(null);
+    }
+  }
+
+  async runBatch(n: number): Promise<void> {
+    this.ctrl?.abort();
+    const ctrl = (this.ctrl = new AbortController());
+    const list = this.pending().slice(0, n);
+    const user = this.username();
+    await this.book.load();
+    try {
+      for (const [k, g] of list.entries()) {
+        this.batch.set({ game: k + 1, games: list.length, done: 0, total: 1 });
+        const r = await this.reviews.analyze(g.pgn, BATCH_DEPTH, (done, total) => this.batch.set({ game: k + 1, games: list.length, done, total }), ctrl.signal, g.url);
+        if (ctrl.signal.aborted) return;
+        const fam = this.book.ready() ? this.book.identify(r.fens)?.entry.family : undefined;
+        // Le point de vue doit être celui du joueur : on ignore une partie où il n'apparaît pas.
+        if (outcomeFor(g, user)) this.statsService.record(g, r, user, BATCH_DEPTH, fam);
+      }
+    } catch (e) {
+      if ((e as Error).name !== 'AbortError') console.error(e);
+    } finally {
+      if (this.ctrl === ctrl) this.batch.set(null);
+    }
+  }
+
+  stop(): void {
+    this.ctrl?.abort();
+    this.batch.set(null);
+  }
+
+  ngOnDestroy(): void {
+    this.ctrl?.abort();
+  }
+}

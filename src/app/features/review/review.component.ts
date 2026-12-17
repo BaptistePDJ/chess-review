@@ -5,6 +5,7 @@ import {
 } from '../../core/models';
 import { EngineService } from '../../core/engine.service';
 import { SoundService } from '../../core/sound.service';
+import { StatsService } from '../../core/stats.service';
 import { explainAttempt, explainBest } from '../../core/explain';
 import { OpeningBookService } from '../../core/opening-book.service';
 import { Calibration, calibration, gameRating, recordCalibration } from '../../core/elo';
@@ -293,6 +294,7 @@ export class ReviewComponent implements OnDestroy {
   }
 
   readonly sound = inject(SoundService);
+  private stats = inject(StatsService);
   depth = signal(readDepth());
   autoplay = signal(false);
   /** Analyse complète en cours derrière l'aperçu rapide. */
@@ -610,7 +612,10 @@ export class ReviewComponent implements OnDestroy {
         }
         this.calib.set(calibration(depth));
         await bookReady;
-        this.review.set(this.markBook(r));
+        const marked = this.markBook(r);
+        this.review.set(marked);
+        const fam = this.book.ready() ? this.book.identify(r.fens)?.entry.family : undefined;
+        this.stats.record(g, marked, this.username(), depth, fam);
       }
     } catch (e) {
       if ((e as Error).name !== 'AbortError') this.error.set((e as Error).message || "L'analyse a échoué.");

@@ -4,15 +4,18 @@ import { ChessComService } from './core/chesscom.service';
 import { ChessComGame } from './core/models';
 import { GameListComponent } from './features/game-list/game-list.component';
 import { OpeningsComponent } from './features/openings/openings.component';
+import { ProgressComponent } from './features/progress/progress.component';
 import { PgnImportComponent } from './features/pgn-import/pgn-import.component';
 import { ReviewComponent } from './features/review/review.component';
 import { SettingsComponent } from './features/settings/settings.component';
 import { TrainingComponent } from './features/training/training.component';
 
+type Tab = 'games' | 'training' | 'openings' | 'progress';
+
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [GameListComponent, OpeningsComponent, PgnImportComponent, ReviewComponent, SettingsComponent, TrainingComponent],
+  imports: [GameListComponent, OpeningsComponent, PgnImportComponent, ProgressComponent, ReviewComponent, TrainingComponent],
   template: `
     <main [class.reviewing]="!!selected()">
       <header class="top">
@@ -31,7 +34,7 @@ import { TrainingComponent } from './features/training/training.component';
         <button [class.on]="tab() === 'games'" (click)="setTab('games')">Parties</button>
         <button [class.on]="tab() === 'training'" (click)="setTab('training')">Entraînement</button>
         <button [class.on]="tab() === 'openings'" (click)="setTab('openings')">Ouvertures</button>
-        <button [class.on]="tab() === 'settings'" (click)="setTab('settings')">Paramètres</button>
+        <button [class.on]="tab() === 'progress'" (click)="setTab('progress')">Progrès</button>
       </nav>
 
       <div [hidden]="tab() !== 'games'" class="pane">
@@ -65,6 +68,19 @@ import { TrainingComponent } from './features/training/training.component';
           </div>
         }
       </div>
+
+      @if (visited().progress) {
+        <div [hidden]="tab() !== 'progress'" class="pane">
+          @if (username()) {
+            <app-progress [username]="username()" [games]="games()" (open)="openFromProgress($event)" />
+          } @else {
+            <div class="empty">
+              <h2>Suis tes progrès</h2>
+              <p class="muted">Entre ton pseudo chess.com pour suivre ta précision partie après partie.</p>
+            </div>
+          }
+        </div>
+      }
 
       @if (visited().openings) {
         <div [hidden]="tab() !== 'openings'" class="pane">
@@ -100,7 +116,7 @@ import { TrainingComponent } from './features/training/training.component';
       .top .search { width: 100%; }
       .search input { flex: 1; min-width: 0; }
       .tabs { position: sticky; top: 0; z-index: 20; background: var(--ink); padding-top: .4rem; margin-top: -.4rem; }
-      .tabs button { flex: 1; padding: .5rem .3rem; }
+      .tabs button { flex: 1; padding: .5rem .2rem; font-size: .88rem; }
       .reviewing .top .search { display: none; }
     }
   `],
@@ -115,9 +131,9 @@ export class AppComponent {
   reviewUser = signal('');
   loading = signal(false);
   error = signal('');
-  tab = signal<'games' | 'training' | 'openings' | 'settings'>('games');
+  tab = signal<Tab>('games');
   /** Les onglets lourds ne sont créés qu'à la première visite, puis conservés. */
-  visited = signal({ openings: false });
+  visited = signal({ openings: false, progress: false });
 
   private listScroll = 0;
   listVersion = signal(0);
@@ -173,9 +189,14 @@ export class AppComponent {
     }
   }
 
-  setTab(t: 'games' | 'training' | 'openings' | 'settings'): void {
+  setTab(t: Tab): void {
     this.tab.set(t);
-    if (t === 'openings') this.visited.update((v) => ({ ...v, openings: true }));
+    if (t === 'openings' || t === 'progress') this.visited.update((v) => ({ ...v, [t]: true }));
+  }
+
+  openFromProgress(game: ChessComGame): void {
+    this.setTab('games');
+    this.openGame(game);
   }
 
   async loadMore(): Promise<void> {

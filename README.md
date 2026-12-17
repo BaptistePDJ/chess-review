@@ -84,6 +84,16 @@ nommées en 149 familles, transformée en `src/assets/openings.json` par `script
 
 Limites : la base donne noms et coups, pas de statistiques de popularité ni de plans expliqués.
 
+## Progrès (onglet « Progrès »)
+
+Chaque analyse terminée enregistre un résumé de la partie pour ton pseudo (`localStorage`, 300 parties max) :
+précision, gaffes, résultat, cadence, ouverture (famille du livre ou en-tête ECOUrl de chess.com), précision par phase
+(ouverture = 10 premiers coups de chaque camp, finale = 6 pièces ou moins hors rois et pions, milieu de jeu sinon ;
+moyenne des précisions par coup, formule Lichess).
+- « Analyser N parties » : analyse rapide (profondeur 12) des parties chargées pas encore analysées
+- Tuiles (précision moyenne et tendance sur les 10 dernières, gaffes par partie, score), courbe de précision partie
+  après partie (touche un point pour ouvrir la partie), phase la plus faible, tableaux par cadence et par ouverture
+
 ## Fidélité de l'analyse (précision, barre d'évaluation, Elo)
 
 Constats après comparaison avec chess.com :
