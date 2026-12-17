@@ -50,7 +50,6 @@ function formatEval(e: PositionEval | null | undefined): string {
         @if (opening(); as o) {
           <p class="opening"><strong>{{ o.name }}</strong> <small>{{ o.eco }} · théorie jusqu'au coup {{ o.move }}</small>
             @if (isPlayer()) { <button class="link study" (click)="studyOpening.emit({ family: o.family, color: userColor() })">Réviser cette ouverture</button> }</p>
-          @if (isPlayer()) { <app-opening-plan class="op-plan" [family]="o.family" [color]="userColor()" /> }
         }
         <header class="players">
           <span class="who">{{ top().username }} @if (top().rating) { <small>{{ top().rating }}</small> }
@@ -297,6 +296,8 @@ function formatEval(e: PositionEval | null | undefined): string {
             </ul>
           }
 
+          @if (isPlayer() && opening(); as o) { <app-opening-plan class="op-plan" [family]="o.family" [color]="userColor()" /> }
+
           @if (keyMoments().length) {
             <div class="moments">
               <span class="moments-t">Tes moments clés
@@ -415,7 +416,7 @@ function formatEval(e: PositionEval | null | undefined): string {
     @media (max-width: 860px) { .layout { grid-template-columns: minmax(0, 1fr); } }
     .left { display: grid; grid-template-columns: minmax(0, 1fr); gap: .6rem; min-width: 0; }
     .opening { margin: 0; font-size: .9rem; }
-    .op-plan { display: block; margin: .35rem 0 .2rem; }
+    .op-plan { display: block; }
     .board-row { display: grid; grid-template-columns: 1.5rem minmax(0, 1fr); gap: .5rem; align-items: stretch; }
     .players { display: flex; justify-content: space-between; align-items: center; gap: .6rem; font-weight: 600; min-height: 1.9rem; }
     .who { display: flex; align-items: baseline; gap: .4rem; flex-wrap: wrap; min-width: 0; }
