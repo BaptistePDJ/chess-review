@@ -1,6 +1,7 @@
 import '@angular/compiler';
 import { groupLeaks, repertoireOf } from '../src/app/core/opening-leaks';
 import { dueCount, isDue, reschedule } from '../src/app/core/srs';
+import { etaLabel } from '../src/app/core/eta';
 import { Injector } from '@angular/core';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -163,4 +164,12 @@ test('faultKind : pièce jouée laissée en prise, mat permis', () => {
   assert.equal(faultKind({ fen, color: 'b', playedUci: 'd8h4', evalBefore: ev(30, 'b8c6'), evalAfterPlayed: ev(900, 'f3h4') }), 'hung');
   assert.equal(faultKind({ fen, color: 'b', playedUci: 'f7f6', evalBefore: ev(30, 'b8c6'), evalAfterPlayed: ev(10000, 'f3e5', 3) }), 'mate-allowed');
   assert.equal(faultKind({ fen, color: 'b', playedUci: 'a7a6', evalBefore: ev(30, 'b8c6'), evalAfterPlayed: ev(80, 'd2d4') }), 'other');
+});
+
+test('etaLabel : rien trop tôt, puis une estimation en minutes', () => {
+  assert.equal(etaLabel(1000, 0.5, 3000), '');
+  assert.equal(etaLabel(1000, 0.01, 60000), '');
+  assert.equal(etaLabel(0, 0.5, 60000), '');
+  assert.match(etaLabel(1000, 0.5, 21000), /moins/);
+  assert.equal(etaLabel(0 + 1, 0.25, 60001), '≈ 3 min restantes');
 });

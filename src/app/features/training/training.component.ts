@@ -11,6 +11,7 @@ import { ReviewService } from '../../core/review.service';
 import { ScanProgress, TRAINING_PRESETS, TrainingPreset, TrainingService } from '../../core/training.service';
 import { BoardComponent } from '../board/board.component';
 import { DailyPuzzleComponent } from '../daily-puzzle/daily-puzzle.component';
+import { etaLabel } from '../../core/eta';
 
 type Phase = 'idle' | 'scanning' | 'solving' | 'done';
 type Status = 'asking' | 'checking' | 'wrong' | 'right' | 'alt' | 'revealed';
@@ -101,6 +102,7 @@ function shuffle<T>(a: T[]): T[] {
           <p>Récupération des parties sur chess.com…</p>
         }
         <progress [value]="scanPercent()" max="100"></progress>
+        @if (scanEta(); as eta) { <p class="muted eta">{{ eta }}</p> }
         <p class="muted">{{ problems().length }} problème(s) trouvé(s) jusqu'ici.</p>
         <div class="actions">
           <button class="primary" (click)="stopAndStart()" [disabled]="!problems().length">Arrêter et commencer</button>
@@ -270,6 +272,8 @@ export class TrainingComponent implements OnDestroy {
     const p = this.progress();
     return p ? Math.round(((p.game - 1 + p.done / p.total) / p.games) * 100) : 0;
   });
+  private scanStart = 0;
+  scanEta = computed(() => etaLabel(this.scanStart, this.scanPercent() / 100));
   summary = computed(() => {
     const vals = Object.values(this.outcomes());
     return {
@@ -351,6 +355,7 @@ export class TrainingComponent implements OnDestroy {
     this.phase.set('scanning');
     const ctrl = (this.scanCtrl = new AbortController());
     const release = await keepAwake();
+    this.scanStart = Date.now();
     try {
       await this.training.scan(
         this.username(),

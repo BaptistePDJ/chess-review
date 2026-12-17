@@ -7,6 +7,7 @@ import { RatingChartComponent } from './rating-chart.component';
 import { calibration, gameRating } from '../../core/elo';
 import { keepAwake } from '../../core/wake-lock';
 import { PrefetchService } from '../../core/prefetch.service';
+import { etaLabel } from '../../core/eta';
 
 const CLASS_LABELS: Record<string, string> = { bullet: 'Bullet', blitz: 'Blitz', rapid: 'Rapide', daily: 'Par jour', classical: 'Classique' };
 const OUTCOME_LABELS = { win: 'Victoire', draw: 'Nulle', loss: 'Défaite' } as const;
@@ -29,6 +30,7 @@ const mean = (a: number[]) => (a.length ? a.reduce((s, x) => s + x, 0) / a.lengt
         <div class="batch-run" role="status">
           <span>Analyse des parties : {{ b.game }}/{{ b.games }} · position {{ b.done }}/{{ b.total }}</span>
           <progress [value]="b.game - 1 + (b.total ? b.done / b.total : 0)" [max]="b.games"></progress>
+          @if (batchEta(); as eta) { <span class="muted">{{ eta }}</span> }
           <button (click)="stop()">Arrêter</button>
         </div>
       } @else {
@@ -282,6 +284,11 @@ export class ProgressComponent implements OnDestroy {
     const done = new Set(this.stats().map((s) => s.id));
     return this.games().filter((g) => !done.has(g.url));
   });
+  private batchStart = 0;
+  batchEta = computed(() => {
+    const b = this.batch();
+    return b ? etaLabel(this.batchStart, (b.game - 1 + (b.total ? b.done / b.total : 0)) / b.games) : '';
+  });
   batchSizes = computed(() => {
     const n = this.pending().length;
     return [...new Set([Math.min(5, n), Math.min(20, n), n])].filter((x) => x > 0);
@@ -463,6 +470,7 @@ export class ProgressComponent implements OnDestroy {
     const list = this.pending().slice(0, n);
     const user = this.username();
     const release = await keepAwake();
+    this.batchStart = Date.now();
     await this.book.load();
     try {
       for (const [k, g] of list.entries()) {
