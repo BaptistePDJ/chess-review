@@ -1,4 +1,4 @@
-import { Component, ElementRef, HostListener, OnDestroy, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { Component, ElementRef, HostListener, OnDestroy, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { Chess } from 'chess.js';
 import {
   ChessComGame, ExploredMove, ExploreState, GameReview, MOVE_LABELS, MOVE_LABELS_PLURAL, MoveClass, PositionEval, ReviewedMove,
@@ -180,7 +180,18 @@ function formatEval(e: PositionEval | null | undefined): string {
 
           <p class="hint">Elo estimé d'après la perte moyenne de centipions, comparée à celle attendue à ton niveau ({{ calibNote() }}). Indicatif : chess.com n'utilise pas la même méthode.</p>
 
-          <ol class="moves">
+          @if (keyMoments().length) {
+            <div class="moments">
+              <span class="moments-t">Tes moments clés</span>
+              @for (k of keyMoments(); track k.ply) {
+                <button class="moment" [class.active]="k.ply === ply() && !explore()" (click)="goUser(k.ply)">
+                  <i class="dot" [class]="k.cls"></i>{{ k.label }} <small>{{ k.drop }}</small>
+                </button>
+              }
+            </div>
+          }
+
+          <ol class="moves" #moveList>
             @for (row of rows(); track row.n) {
               <li>
                 <span class="n">{{ row.n }}.</span>
@@ -212,6 +223,7 @@ function formatEval(e: PositionEval | null | undefined): string {
           <button class="toggle" [class.on]="sound.enabled()" (click)="sound.toggle()" [attr.aria-pressed]="sound.enabled()">
             {{ sound.enabled() ? '🔊 Sons' : '🔇 Sons' }}
           </button>
+          <button (click)="copyPgn()" [disabled]="!review()">{{ copied() ? '✓ PGN copié' : 'Copier le PGN annoté' }}</button>
           <button (click)="run()" [disabled]="!!progress()">Relancer l'analyse</button>
         </div>
       </section>
@@ -259,7 +271,7 @@ function formatEval(e: PositionEval | null | undefined): string {
     .badge { padding: .15rem .55rem; border-radius: 4px; color: #11161d; font-weight: 600; font-size: .85rem; }
     .brilliant { --c: var(--brilliant); } .great { --c: var(--great); } .best { --c: var(--best); } .excellent { --c: var(--excellent); } .good { --c: var(--good); } .book { --c: var(--book); }
     .inaccuracy { --c: var(--inaccuracy); } .mistake { --c: var(--mistake); } .blunder { --c: var(--blunder); }
-    .moves { list-style: none; margin: 0; padding: 0; max-height: 340px; overflow: auto; display: grid; gap: .1rem; }
+    .moves { position: relative; list-style: none; margin: 0; padding: 0; max-height: 340px; overflow: auto; display: grid; gap: .1rem; }
     .moves li { display: grid; grid-template-columns: 2.4rem 1fr 1fr; align-items: center; }
     .n { color: var(--muted); font-size: .85rem; }
     .mv { background: transparent; border: 0; text-align: left; padding: .3rem .5rem; display: flex; align-items: center; gap: .45rem; }
@@ -267,6 +279,11 @@ function formatEval(e: PositionEval | null | undefined): string {
     .dot { width: .55rem; height: .55rem; border-radius: 50%; display: inline-block; }
     .refine { display: grid; gap: .3rem; font-size: .82rem; color: var(--muted); }
     .refine progress { height: 4px; }
+    .moments { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; }
+    .moments-t { font-size: .8rem; color: var(--muted); width: 100%; }
+    .moment { display: inline-flex; align-items: center; gap: .4rem; padding: .3rem .6rem; font-size: .85rem; border-radius: 999px; min-height: 0; }
+    .moment small { color: var(--muted); font-variant-numeric: tabular-nums; }
+    .moment.active { outline: 1px solid var(--accent); }
     .progress { background: var(--panel); border-radius: 8px; padding: .8rem; display: grid; gap: .5rem; }
     progress { width: 100%; accent-color: var(--accent); }
     .options { display: flex; gap: .8rem; align-items: center; justify-content: space-between; flex-wrap: wrap; }
@@ -467,6 +484,63 @@ export class ReviewComponent implements OnDestroy {
     }
   }
 
+  /** Les fautes les plus coûteuses du joueur (jusqu'à 5), dans l'ordre de la partie. */
+  keyMoments = computed(() => {
+    const moves = this.review()?.moves ?? [];
+    const me = this.userColor();
+    return moves
+      .map((m, i) => ({ m, ply: i + 1 }))
+      .filter(({ m }) => m.color === me && (m.cls === 'mistake' || m.cls === 'blunder' || m.cls === 'inaccuracy'))
+      .sort((a, b) => b.m.loss - a.m.loss)
+      .slice(0, 5)
+      .sort((a, b) => a.ply - b.ply)
+      .map(({ m, ply }) => ({
+        ply, cls: m.cls,
+        label: `${this.moveNumber(ply)} ${m.san}${m.cls === 'blunder' ? '??' : m.cls === 'mistake' ? '?' : '?!'}`,
+        drop: `−${Math.round(m.loss * 100)} %`,
+      }));
+  });
+
+  copied = signal(false);
+
+  /** PGN de la partie annoté : symboles (!!, !, ?!, ?, ??), évaluations et meilleur coup en commentaire. */
+  async copyPgn(): Promise<void> {
+    const r = this.review();
+    if (!r) return;
+    const g = this.game();
+    const nag: Partial<Record<MoveClass, string>> = { brilliant: ' $3', great: ' $1', inaccuracy: ' $6', mistake: ' $2', blunder: ' $4' };
+    const tags = [
+      ['Event', 'Bilan de partie'], ['White', g.white.username], ['Black', g.black.username],
+      ['Result', /\[Result "([^"]+)"\]/.exec(g.pgn)?.[1] ?? '*'],
+    ];
+    const fen = r.fens[0];
+    if (!fen.startsWith('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w')) tags.push(['SetUp', '1'], ['FEN', fen]);
+    const parts: string[] = [];
+    r.moves.forEach((m, i) => {
+      const num = m.color === 'w' ? `${Math.ceil((i + 1) / 2)}. ` : i === 0 ? `${Math.ceil((i + 1) / 2)}... ` : '';
+      const e = r.evals[i + 1];
+      const ev = e.mate !== null && e.mate !== 0 ? `#${e.mate}` : (e.cp / 100).toFixed(2);
+      let comment = `[%eval ${ev}]`;
+      if (this.badClasses.includes(m.cls) && m.bestSan) comment += ` ${MOVE_LABELS[m.cls]}. Meilleur : ${m.bestSan}.`;
+      parts.push(`${num}${m.san}${nag[m.cls] ?? ''} { ${comment} }`);
+    });
+    const result = tags[3][1];
+    const text = `${tags.map(([k, v]) => `[${k} "${v}"]`).join('\n')}\n\n${parts.join(' ')} ${result}\n`;
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      // Repli : zone de texte temporaire (anciens WebView).
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+    }
+    this.copied.set(true);
+    setTimeout(() => this.copied.set(false), 2000);
+  }
+
   /** Pastille d'évaluation du dernier coup affiché (partie ou variante). */
   badge = computed<{ square: string; cls: MoveClass } | null>(() => {
     const m = this.explore() ? this.exploredCurrent() : this.current();
@@ -562,8 +636,24 @@ export class ReviewComponent implements OnDestroy {
     return out;
   });
 
+  private moveList = viewChild<ElementRef<HTMLElement>>('moveList');
+
   constructor() {
     void this.book.load();
+    // Garde le coup affiché visible dans la liste (sans faire défiler toute la page).
+    effect(() => {
+      this.ply();
+      const list = this.moveList()?.nativeElement;
+      if (!list) return;
+      requestAnimationFrame(() => {
+        const active = list.querySelector<HTMLElement>('.mv.active');
+        if (!active) return;
+        const top = active.offsetTop; // .moves est positionné : offsetTop est relatif à la liste
+        if (top < list.scrollTop || top + active.offsetHeight > list.scrollTop + list.clientHeight) {
+          list.scrollTo({ top: top - list.clientHeight / 2, behavior: 'smooth' });
+        }
+      });
+    });
     // Relance l'analyse quand la partie change.
     effect(() => {
       this.game();
