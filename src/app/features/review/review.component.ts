@@ -190,15 +190,15 @@ function formatEval(e: PositionEval | null | undefined): string {
         }
 
         @if (review(); as r) {
-          <app-eval-graph [points]="graph()" [current]="ply()" [marks]="graphMarks()" (select)="goUser($event)" />
+          <app-eval-graph [label]="graphLabel()" [points]="graph()" [current]="ply()" [marks]="graphMarks()" (select)="goUser($event)" />
         }
       </section>
 
       <section class="right">
         @if (progress(); as p) {
-          <div class="progress">
+          <div class="progress" role="status">
             <p>Analyse en cours : position {{ p.done }} sur {{ p.total }}</p>
-            <progress [value]="p.done" [max]="p.total"></progress>
+            <progress [value]="p.done" [max]="p.total" aria-label="Progression de l'analyse"></progress>
             <button (click)="cancel()">Annuler</button>
           </div>
         }
@@ -258,7 +258,8 @@ function formatEval(e: PositionEval | null | undefined): string {
               <li>
                 <span class="n">{{ row.n }}.</span>
                 @for (cell of row.cells; track cell.ply) {
-                  <button class="mv" [class.active]="cell.ply === ply()" (click)="goUser(cell.ply)">
+                  <button class="mv" [class.active]="cell.ply === ply()" (click)="goUser(cell.ply)"
+                          [attr.aria-current]="cell.ply === ply() ? 'step' : null" [attr.aria-label]="cell.m.san + ', ' + labels[cell.m.cls]">
                     <i class="dot" [class]="cell.m.cls"></i>{{ cell.m.san }}
                   </button>
                 }
@@ -489,6 +490,7 @@ export class ReviewComponent implements OnDestroy {
       .map((m, i) => ({ ply: i + 1, cls: m.cls as string, mine: m.color === me }))
       .filter((m) => ['blunder', 'mistake', 'brilliant', 'great'].includes(m.cls) || (m.mine && m.cls === 'inaccuracy'));
   });
+  graphLabel = computed(() => `Courbe d'évaluation, coup ${this.ply()} sur ${this.review()?.moves.length ?? 0}, ${this.evalLabel()}`);
   graph = computed(() => this.review()?.evals.map((e) => winPct(e.cp)) ?? []);
   evalLabel = computed(() => {
     const ex = this.explore();

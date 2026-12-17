@@ -132,7 +132,7 @@ export class BoardComponent implements AfterViewInit, OnDestroy {
     this.cg = Chessground(this.host().nativeElement, {
       ...config,
       coordinates: true,
-      animation: { enabled: true, duration: 200 },
+      animation: { enabled: !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches, duration: 200 },
       draggable: { enabled: true, showGhost: true },
       movable: { ...config.movable, events: { after: (from, to) => this.afterMove(from, to) } },
     });

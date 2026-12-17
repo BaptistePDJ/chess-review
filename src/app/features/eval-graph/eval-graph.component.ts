@@ -7,8 +7,9 @@ export interface GraphMark { ply: number; cls: string; mine: boolean }
   selector: 'app-eval-graph',
   standalone: true,
   template: `
-    <div class="wrap" (pointerdown)="down($event)" (pointermove)="move($event)" (pointerup)="up($event)" (pointercancel)="up($event)">
-      <svg viewBox="0 0 100 40" preserveAspectRatio="none" role="img" aria-label="Courbe d'évaluation de la partie">
+    <div class="wrap" tabindex="0" role="slider" [attr.aria-label]="label()" aria-valuemin="0" [attr.aria-valuemax]="points().length - 1"
+         [attr.aria-valuenow]="current()" (keydown)="key($event)" (pointerdown)="down($event)" (pointermove)="move($event)" (pointerup)="up($event)" (pointercancel)="up($event)">
+      <svg viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true">
         <rect width="100" height="40" fill="#141b24" />
         <polygon [attr.points]="area()" fill="#e9edf2" />
         <line x1="0" x2="100" y1="20" y2="20" stroke="#6b7c92" stroke-width="1" vector-effect="non-scaling-stroke" />
@@ -22,6 +23,7 @@ export interface GraphMark { ply: number; cls: string; mine: boolean }
   `,
   styles: [`
     :host { display: block; }
+    .wrap:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
     .wrap { position: relative; touch-action: pan-y; cursor: pointer; user-select: none; }
     svg { display: block; width: 100%; height: 90px; border-radius: 6px; }
     .mk { position: absolute; width: 7px; height: 7px; margin: -3.5px 0 0 -3.5px; border-radius: 50%; pointer-events: none;
@@ -38,6 +40,21 @@ export class EvalGraphComponent {
   /** Coups notables à marquer sur la courbe (position après le coup). */
   marks = input<GraphMark[]>([]);
   select = output<number>();
+  label = input("Courbe d'évaluation de la partie");
+
+  /** Clavier : flèches (±1), Page préc./suiv. (±10), Début/Fin. */
+  key(e: KeyboardEvent): void {
+    const n = this.points().length;
+    const steps: Record<string, number> = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1, PageDown: -10, PageUp: 10 };
+    let target: number | null = null;
+    if (e.key in steps) target = this.current() + steps[e.key];
+    else if (e.key === 'Home') target = 0;
+    else if (e.key === 'End') target = n - 1;
+    if (target === null) return;
+    e.preventDefault();
+    e.stopPropagation();
+    this.select.emit(Math.max(0, Math.min(n - 1, target)));
+  }
 
   private dragging = false;
   private x = (i: number) => (this.points().length > 1 ? (i / (this.points().length - 1)) * 100 : 0);
