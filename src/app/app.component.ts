@@ -68,7 +68,7 @@ type Tab = 'games' | 'training' | 'openings' | 'progress';
 
       <div [hidden]="tab() !== 'training'" class="pane">
         @if (username()) {
-          <app-training [username]="username()" />
+          @defer (when tab() === 'training'; prefetch on idle) { <app-training [username]="username()" /> }
         } @else {
           <div class="empty">
             <h2>Travaille tes erreurs</h2>
@@ -84,7 +84,7 @@ type Tab = 'games' | 'training' | 'openings' | 'progress';
       @if (visited().progress) {
         <div [hidden]="tab() !== 'progress'" class="pane">
           @if (username()) {
-            <app-progress [username]="username()" [games]="games()" (open)="openFromProgress($event)" />
+            @defer (prefetch on idle) { <app-progress [username]="username()" [games]="games()" (open)="openFromProgress($event)" /> }
           } @else {
             <div class="empty">
               <h2>Suis tes progrès</h2>
@@ -96,7 +96,7 @@ type Tab = 'games' | 'training' | 'openings' | 'progress';
 
       @if (visited().openings) {
         <div [hidden]="tab() !== 'openings'" class="pane">
-          <app-openings />
+          @defer (prefetch on idle) { <app-openings /> } @placeholder { <p class="muted">Chargement…</p> }
         </div>
       }
 
