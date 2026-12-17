@@ -95,6 +95,11 @@ export class EngineService {
     });
   }
 
+  /** Démarre un moteur à l'avance (chargement du WASM + NNUE) pour que la première analyse parte tout de suite. */
+  warmup(): void {
+    if (!this.slots.length) this.spawn();
+  }
+
   // ---------- pool ----------
   private pump(): void {
     while (this.pending.length) {

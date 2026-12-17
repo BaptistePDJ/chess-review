@@ -51,6 +51,12 @@ function shuffle<T>(a: T[]): T[] {
           }
         </div>
         <button class="primary" (click)="startScan()">Analyser et s'entraîner</button>
+        @if (missed().length) {
+          <div class="review-box">
+            <span><strong>{{ missed().length }}</strong> problème{{ missed().length > 1 ? 's' : '' }} raté{{ missed().length > 1 ? 's' : '' }} à revoir</span>
+            <button (click)="reviewMissed()">Revoir mes ratés</button>
+          </div>
+        }
         <p class="muted">
           « Rapide » suffit pour s'entraîner et se fait en quelques minutes ; les niveaux supérieurs fiabilisent le meilleur
           coup au prix d'une analyse plus longue. Les parties déjà analysées sont gardées en cache : la fois suivante est
@@ -143,6 +149,7 @@ function shuffle<T>(a: T[]): T[] {
         </ul>
         <div class="actions">
           <button class="primary" (click)="restart()">Refaire la séance</button>
+          @if (missed().length) { <button (click)="reviewMissed()">Revoir mes ratés ({{ missed().length }})</button> }
           <button (click)="newScan()">Nouvelle analyse</button>
         </div>
       </div>
@@ -155,6 +162,8 @@ function shuffle<T>(a: T[]): T[] {
     h2, h3 { margin: 0; font-family: var(--serif); font-weight: 600; }
     p, ul { margin: 0; }
     ul { padding-left: 1.2rem; display: grid; gap: .3rem; }
+    .review-box { display: flex; gap: .6rem; align-items: center; justify-content: space-between; flex-wrap: wrap;
+                  border: 1px dashed var(--line); border-radius: 8px; padding: .6rem .8rem; }
     .muted, .ctx { color: var(--muted); font-size: .9rem; }
     .ok { color: var(--best); } .ko { color: var(--blunder); }
     .sub { font-weight: 600; margin-top: .3rem; }
@@ -243,7 +252,10 @@ export class TrainingComponent implements OnDestroy {
     // Nouveau pseudo : on repart de zéro.
     effect(() => {
       this.username();
-      untracked(() => this.reset());
+      untracked(() => {
+        this.reset();
+        this.loadMissed();
+      });
     });
   }
 
@@ -401,6 +413,44 @@ export class TrainingComponent implements OnDestroy {
     this.status.set(status);
     const outcome: Outcome = this.attempts() <= 1 ? 'first' : 'retry';
     this.outcomes.update((o) => ({ ...o, [this.index()]: outcome }));
+    this.remember(outcome);
+  }
+
+  // ---------- problèmes ratés (révision espacée simple) ----------
+  /** Problèmes ratés ou trouvés après plusieurs essais : ils reviennent jusqu'à être trouvés du premier coup. */
+  missed = signal<TrainingProblem[]>([]);
+
+  private missedKey(): string {
+    return `chess-review:training:missed:${this.username()}`;
+  }
+
+  private loadMissed(): void {
+    try {
+      this.missed.set(JSON.parse(localStorage.getItem(this.missedKey()) ?? '[]'));
+    } catch {
+      this.missed.set([]);
+    }
+  }
+
+  private remember(outcome: Outcome): void {
+    const p = this.current();
+    if (!p) return;
+    const rest = this.missed().filter((x) => x.id !== p.id);
+    const list = outcome === 'first' ? rest : [...rest, p].slice(-60);
+    this.missed.set(list);
+    try {
+      localStorage.setItem(this.missedKey(), JSON.stringify(list));
+    } catch {
+      /* stockage plein : liste non persistée */
+    }
+  }
+
+  reviewMissed(): void {
+    const list = this.missed();
+    if (!list.length) return;
+    this.reset();
+    this.problems.set([...list]);
+    this.startSolving();
   }
 
   reveal(): void {
@@ -417,11 +467,15 @@ export class TrainingComponent implements OnDestroy {
     this.solution.set(explainBest(p));
     this.status.set('revealed');
     this.outcomes.update((o) => ({ ...o, [this.index()]: 'failed' }));
+    this.remember('failed');
   }
 
   next(): void {
     const i = this.index();
-    if (!this.outcomes()[i]) this.outcomes.update((o) => ({ ...o, [i]: 'failed' }));
+    if (!this.outcomes()[i]) {
+      this.outcomes.update((o) => ({ ...o, [i]: 'failed' }));
+      this.remember('failed');
+    }
     if (i + 1 >= this.problems().length) {
       this.solveCtrl?.abort();
       this.phase.set('done');

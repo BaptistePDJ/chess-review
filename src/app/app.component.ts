@@ -1,6 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, HostListener, inject, signal } from '@angular/core';
 import { ChessComService } from './core/chesscom.service';
+import { EngineService } from './core/engine.service';
 import { ChessComGame } from './core/models';
 import { GameListComponent } from './features/game-list/game-list.component';
 import { OpeningsComponent } from './features/openings/openings.component';
@@ -123,6 +124,7 @@ type Tab = 'games' | 'training' | 'openings' | 'progress';
 })
 export class AppComponent {
   private chesscom = inject(ChessComService);
+  private engine = inject(EngineService);
 
   username = signal('');
   games = signal<ChessComGame[]>([]);
@@ -145,6 +147,8 @@ export class AppComponent {
     // Dernier pseudo utilisé : les parties se rechargent toutes seules au lancement.
     const saved = this.storage('get');
     if (saved) void this.search(saved);
+    // Moteur préchauffé pendant que l'utilisateur choisit sa partie.
+    setTimeout(() => this.engine.warmup(), 1200);
   }
 
   openGame(game: ChessComGame): void {

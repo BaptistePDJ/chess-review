@@ -57,6 +57,8 @@ src/app/features/
    (coup alternatif aussi bon accepté). En cas d'échec : explication (évaluation avant/après, réfutation de l'adversaire,
    matériel perdu, menace non parée), indice, nouvel essai ou solution commentée.
 5. Les parties analysées sont mises en cache dans `localStorage` (clé par pseudo et profondeurs).
+6. Problèmes ratés (solution affichée, passés ou trouvés après plusieurs essais) mémorisés par pseudo : « Revoir mes ratés »
+   les repropose jusqu'à ce qu'ils soient trouvés du premier coup.
 
 Les explications sont générées par règles (chess.js + variante principale du moteur), sans IA externe.
 
