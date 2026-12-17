@@ -260,13 +260,23 @@ function formatEval(e: PositionEval | null | undefined): string {
           <button class="toggle" [class.on]="sound.enabled()" (click)="sound.toggle()" [attr.aria-pressed]="sound.enabled()">
             {{ sound.enabled() ? '🔊 Sons' : '🔇 Sons' }}
           </button>
+          <div class="actions">
           <button (click)="copyPgn()" [disabled]="!review()">{{ copied() ? '✓ PGN copié' : 'Copier le PGN annoté' }}</button>
+          <button (click)="copyFen()">{{ fenCopied() ? '✓ Position copiée' : 'Copier la position' }}</button>
+          <a class="ext" [href]="lichessUrl()" target="_blank" rel="noopener">Position sur Lichess ↗</a>
+          @if (game().url.startsWith('https://www.chess.com/')) {
+            <a class="ext" [href]="game().url" target="_blank" rel="noopener">Partie sur chess.com ↗</a>
+          }
           <button (click)="run()" [disabled]="!!progress()">Relancer l'analyse</button>
+          </div>
         </div>
       </section>
     </div>
   `,
   styles: [`
+    .actions { flex-basis: 100%; display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: .4rem; }
+    .actions > * { font-size: .9rem; text-align: center; }
+    .ext { display: inline-flex; align-items: center; justify-content: center; padding: .5rem .9rem; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); color: inherit; text-decoration: none; }
     .layout { display: grid; grid-template-columns: minmax(0, 560px) minmax(280px, 1fr); gap: 1.5rem; align-items: start; }
     @media (max-width: 860px) { .layout { grid-template-columns: 1fr; } }
     .left { display: grid; gap: .6rem; }
@@ -608,6 +618,23 @@ export class ReviewComponent implements OnDestroy {
     });
     const result = tags[3][1];
     const text = `${tags.map(([k, v]) => `[${k} "${v}"]`).join('\n')}\n\n${parts.join(' ')} ${result}\n`;
+    await this.copyText(text);
+    this.copied.set(true);
+    setTimeout(() => this.copied.set(false), 2000);
+  }
+
+  fenCopied = signal(false);
+
+  async copyFen(): Promise<void> {
+    await this.copyText(this.fen());
+    this.fenCopied.set(true);
+    setTimeout(() => this.fenCopied.set(false), 2000);
+  }
+
+  /** Lien vers l'analyse Lichess de la position affichée (pour la creuser avec d'autres outils). */
+  lichessUrl = computed(() => `https://lichess.org/analysis/standard/${this.fen().replace(/ /g, '_')}`);
+
+  private async copyText(text: string): Promise<void> {
     try {
       await navigator.clipboard.writeText(text);
     } catch {
@@ -619,8 +646,6 @@ export class ReviewComponent implements OnDestroy {
       document.execCommand('copy');
       ta.remove();
     }
-    this.copied.set(true);
-    setTimeout(() => this.copied.set(false), 2000);
   }
 
   topSide = computed<'w' | 'b'>(() => (this.orientation() === 'white' ? 'b' : 'w'));
