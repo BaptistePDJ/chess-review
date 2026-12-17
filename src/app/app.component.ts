@@ -10,6 +10,7 @@ import { ProgressComponent } from './features/progress/progress.component';
 import { PgnImportComponent } from './features/pgn-import/pgn-import.component';
 import { ReviewComponent } from './features/review/review.component';
 import { SettingsComponent } from './features/settings/settings.component';
+import { WhatsNewComponent } from './features/whats-new/whats-new.component';
 import { TrainingComponent } from './features/training/training.component';
 
 type Tab = 'games' | 'training' | 'openings' | 'progress';
@@ -17,7 +18,7 @@ type Tab = 'games' | 'training' | 'openings' | 'progress';
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [GameListComponent, OpeningsComponent, PgnImportComponent, ProgressComponent, ReviewComponent, SettingsComponent, TrainingComponent],
+  imports: [GameListComponent, OpeningsComponent, PgnImportComponent, ProgressComponent, ReviewComponent, SettingsComponent, TrainingComponent, WhatsNewComponent],
   template: `
     @if (settingsOpen()) {
       @defer { <app-settings (close)="settingsOpen.set(false)" /> }
@@ -50,6 +51,7 @@ type Tab = 'games' | 'training' | 'openings' | 'progress';
 
       <div [hidden]="tab() !== 'games'" class="pane">
         <div [hidden]="!!selected()" class="pane">
+          @if (username()) { <app-whats-new /> }
           <app-pgn-import [username]="username()" (pick)="openImported($event)" />
           @if (games().length && (resumeGame() || missedCount())) {
             <div class="resume">

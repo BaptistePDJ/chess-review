@@ -1,0 +1,57 @@
+import { Component, signal } from '@angular/core';
+
+const KEY = 'chess-review:seen-news';
+const VERSION = '2026-12-17';
+
+/** Carte « Nouveautés » affichée une fois après la mise à jour, pour faire découvrir les nouvelles fonctions. */
+@Component({
+  selector: 'app-whats-new',
+  standalone: true,
+  template: `
+    @if (visible()) {
+      <section class="news" aria-labelledby="news-title">
+        <header>
+          <h2 id="news-title">Nouveautés</h2>
+          <button class="x" (click)="dismiss()" aria-label="Fermer les nouveautés">✕</button>
+        </header>
+        <ul>
+          <li><b>Analyse 2× plus rapide</b>, avec un aperçu en 2 secondes</li>
+          <li><b>Bilan</b> : résumé en clair, tournant de la partie, sortie de la théorie, « 🎯 Retrouve un meilleur coup »</li>
+          <li><b>Progrès</b> : ta précision dans le temps, par phase, par ouverture et selon l'heure</li>
+          <li><b>Entraînement</b> : tes ratés à revoir, problème du jour, série 🔥</li>
+          <li><b>Confort</b> : hors ligne, thème clair, 5 échiquiers, sons, réglages ⚙</li>
+        </ul>
+        <button class="ok" (click)="dismiss()">C'est parti</button>
+      </section>
+    }
+  `,
+  styles: [`
+    .news { background: linear-gradient(160deg, var(--panel), var(--panel-2)); border: 1px solid var(--accent); border-radius: 12px;
+            padding: .9rem 1rem; display: grid; gap: .5rem; animation: fade-up 250ms ease-out; }
+    header { display: flex; justify-content: space-between; align-items: center; }
+    h2 { margin: 0; font-family: var(--serif); font-weight: 600; font-size: 1.2rem; }
+    .x { background: none; border-color: transparent; }
+    ul { margin: 0; padding-left: 1.1rem; display: grid; gap: .3rem; font-size: .9rem; }
+    .ok { justify-self: start; background: var(--accent); border-color: var(--accent); color: #1c2530; font-weight: 600; }
+  `],
+})
+export class WhatsNewComponent {
+  visible = signal(this.read() !== VERSION);
+
+  dismiss(): void {
+    this.visible.set(false);
+    try {
+      localStorage.setItem(KEY, VERSION);
+    } catch {
+      /* stockage indisponible */
+    }
+  }
+
+  private read(): string {
+    try {
+      return localStorage.getItem(KEY) ?? '';
+    } catch {
+      return '';
+    }
+  }
+}
