@@ -1,4 +1,5 @@
 import '@angular/compiler';
+import { groupLeaks } from '../src/app/core/opening-leaks';
 import { Injector } from '@angular/core';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -119,3 +120,10 @@ async function reviewWith(pgn: string, cpAt: (i: number) => number) {
   const zero = { brilliant: 0, great: 0, best: 0, excellent: 0, good: 0, book: 0, inaccuracy: 0, mistake: 0, blunder: 0 };
   return { moves, fens, evals, accuracy: { w: 90, b: 80 }, acpl: { w: 10, b: 20 }, counts: { w: { ...zero }, b: { ...zero } } };
 }
+
+test('groupLeaks : regroupe les sorties identiques, garde celles vues 2 fois, les plus fréquentes d’abord', () => {
+  const leak = (played: string) => ({ family: 'Ruy Lopez', color: 'w' as const, path: ['e2e4'], moveNo: 4, played, main: 'Ba4', mainUci: 'b5a4', mainLabel: '' });
+  const hit = (played: string, pts: number) => ({ key: `k|${played}`, leak: leak(played), pts });
+  const out = groupLeaks([hit('Bc4', 1), hit('Bc4', 0), hit('Bc4', 0.5), hit('d3', 0), hit('d3', 0), hit('h3', 1), null]);
+  assert.deepEqual(out.map((l) => [l.played, l.n, l.score]), [['Bc4', 3, 50], ['d3', 2, 0]]);
+});

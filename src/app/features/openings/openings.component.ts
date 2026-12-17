@@ -2,7 +2,8 @@ import { Component, ElementRef, HostListener, OnDestroy, computed, effect, injec
 import { Chess } from 'chess.js';
 import { ideasOf } from '../../core/opening-ideas';
 import { BookNode, Family, OpeningBookService } from '../../core/opening-book.service';
-import { MoveClass } from '../../core/models';
+import { ChessComGame, MoveClass } from '../../core/models';
+import { OpeningLeak, groupLeaks, leakOf } from '../../core/opening-leaks';
 import { StatsService } from '../../core/stats.service';
 import { ReviewService } from '../../core/review.service';
 import { BoardComponent } from '../board/board.component';
@@ -84,6 +85,19 @@ function mainFrom(node: BookNode): string[] {
               </button>
             }
           </div>
+        </div>
+      }
+
+      @if (!query() && leaks().length) {
+        <div class="card leaks">
+          <h3>Tes sorties de théorie fréquentes</h3>
+          <p class="muted" style="margin:0;font-size:.85rem">D'après tes parties chargées : là où tu quittes le livre le plus souvent.</p>
+          @for (l of leaks(); track l.family + l.path.join() + l.played) {
+            <button class="leak" (click)="openLeak(l)">
+              <span><b>{{ l.family }}</b> · {{ l.color === 'w' ? 'Blancs' : 'Noirs' }}, coup {{ l.moveNo }}</span>
+              <span>Tu joues <b class="played">{{ l.played }}</b> ({{ l.n }} fois, {{ l.score }}&nbsp;% des points) · la théorie : <b class="main">{{ l.main }}</b></span>
+            </button>
+          }
         </div>
       }
 
@@ -269,6 +283,9 @@ function mainFrom(node: BookNode): string[] {
     .mine h3 { margin: 0; font-size: .95rem; }
     .mine-list { display: flex; gap: .4rem; flex-wrap: wrap; }
     .mine-item { display: inline-flex; gap: .4rem; align-items: center; font-size: .85rem; }
+    .leaks { display: grid; gap: .4rem; }
+    .leak { display: grid; gap: .15rem; text-align: left; font-size: .85rem; justify-items: start; }
+    .leak .played { color: var(--loss-ink); } .leak .main { color: var(--win-ink); }
     .mine-item small { color: var(--muted); }
     .seg button.on { background: var(--accent); border-color: var(--accent); color: #1c2530; font-weight: 600; }
     .primary { background: var(--accent); border-color: var(--accent); color: #1c2530; font-weight: 600; }
@@ -404,9 +421,48 @@ export class OpeningsComponent implements OnDestroy {
 
   /** Demande venue d'un bilan : étudier une famille d'ouvertures avec une couleur. */
   request = input<{ family: string; color: Side; n: number } | null>(null);
+  games = input<ChessComGame[]>([]);
+  username = input('');
+
+  /** Écarts répétés par rapport au livre, calculés sur les parties chargées (sans analyse), par petits lots. */
+  leaks = signal<OpeningLeak[]>([]);
+  private leakRun = 0;
+  private scanLeaks(games: ChessComGame[], user: string): void {
+    const run = ++this.leakRun;
+    const hits: ReturnType<typeof leakOf>[] = [];
+    let i = 0;
+    const step = () => {
+      if (run !== this.leakRun) return;
+      const end = Math.min(games.length, i + 15); // ≈ 15 parties par tranche : pas de saccade
+      for (; i < end; i++) hits.push(leakOf(games[i], user, this.book));
+      if (i < games.length) setTimeout(step, 0);
+      else this.leaks.set(groupLeaks(hits));
+    };
+    step();
+  }
+
+  /** Étudie la ligne principale à partir de la position où le joueur sort de la théorie. */
+  openLeak(l: OpeningLeak): void {
+    const f = this.book.families().find((x) => x.name === l.family);
+    const node = f ? this.book.nodeAt(f.name, [...l.path, l.mainUci]) : null;
+    if (!f || !node) return;
+    this.setColor(f, l.color);
+    this.clearTimer();
+    this.family.set(f);
+    this.color.set(l.color);
+    this.path.set([...l.path, l.mainUci, ...mainFrom(node)]);
+    this.idx.set(l.path.length);
+    this.view.set('study');
+  }
 
   constructor() {
     void this.book.load();
+    effect(() => {
+      const games = this.games();
+      const user = this.username();
+      const ready = this.book.families().length > 0;
+      untracked(() => (ready && user ? this.scanLeaks(games, user) : this.leaks.set([])));
+    });
     effect(() => {
       const r = this.request();
       const fams = this.book.families();

@@ -143,7 +143,7 @@ type Tab = 'games' | 'training' | 'openings' | 'progress';
 
       @if (visited().openings) {
         <div [hidden]="tab() !== 'openings'" class="pane">
-          @defer (prefetch on idle) { <app-openings [request]="openingRequest()" /> } @placeholder { <p class="muted">Chargement…</p> }
+          @defer (prefetch on idle) { <app-openings [request]="openingRequest()" [games]="games()" [username]="username()" /> } @placeholder { <p class="muted">Chargement…</p> }
         </div>
       }
 
