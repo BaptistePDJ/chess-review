@@ -218,7 +218,9 @@ function formatEval(e: PositionEval | null | undefined): string {
               <div class="card">
                 <span class="name">{{ side.name }}</span>
                 <span class="acc">{{ r.accuracy[side.key].toFixed(1) }}<small> %</small></span>
-                <span class="acc-l">précision</span>
+                <span class="acc-l">précision
+                  @if (game().accuracies; as ga) { <small class="cc" title="Précision calculée par chess.com">· chess.com {{ (side.key === 'w' ? ga.white : ga.black).toFixed(1) }}</small> }
+                </span>
                 <span class="elo">≈ {{ elo(side.key) }} <small>Elo estimé</small></span>
                 <span class="chips">
                   @for (c of chipClasses; track c) {
@@ -314,6 +316,7 @@ function formatEval(e: PositionEval | null | undefined): string {
     </div>
   `,
   styles: [`
+    .cc { color: var(--muted); font-size: .75rem; }
     .add-train { margin-left: .5rem; font-size: .78rem; padding: .2rem .5rem; min-height: 0; }
     .summary .card, .story, .moments { animation: fade-up 260ms ease-out both; }
     .summary .card:nth-child(2) { animation-delay: 60ms; } .story { animation-delay: 120ms; } .moments { animation-delay: 160ms; }
