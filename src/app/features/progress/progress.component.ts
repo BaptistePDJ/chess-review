@@ -4,6 +4,7 @@ import { OpeningBookService } from '../../core/opening-book.service';
 import { ReviewService } from '../../core/review.service';
 import { GameStat, PHASE_LABELS, Phase, StatsService } from '../../core/stats.service';
 import { RatingChartComponent } from './rating-chart.component';
+import { calibration, gameRating } from '../../core/elo';
 import { keepAwake } from '../../core/wake-lock';
 import { PrefetchService } from '../../core/prefetch.service';
 
@@ -72,6 +73,12 @@ const mean = (a: number[]) => (a.length ? a.reduce((s, x) => s + x, 0) / a.lengt
         </div>
         <div class="tile"><span class="k">Gaffes par partie</span><span class="v">{{ blundersPerGame().toFixed(1) }}</span></div>
         <div class="tile"><span class="k">Score</span><span class="v">{{ score() }} %</span></div>
+        @if (level(); as lv) {
+          <div class="tile" title="Moyenne, sur tes 10 dernières parties analysées, du niveau estimé d'après la perte moyenne par coup (comme dans chaque bilan)">
+            <span class="k">Niveau de jeu estimé</span><span class="v">≈ {{ lv.est }}</span>
+            <span class="d" [class.up]="lv.est - lv.rating >= 50" [class.down]="lv.est - lv.rating <= -50">classement moyen {{ lv.rating }} sur ces parties</span>
+          </div>
+        }
         @if (afterBook(); as ab) {
           <div class="tile" title="Évolution moyenne de tes chances de gain dans les 5 coups qui suivent la sortie de la théorie">
             <span class="k">Après la théorie</span><span class="v">{{ ab.delta > 0 ? '+' : '' }}{{ ab.delta }} pts</span>
@@ -286,6 +293,14 @@ export class ProgressComponent implements OnDestroy {
     const s = this.stats();
     return Math.round((mean(s.map((x) => (x.outcome === 'win' ? 1 : x.outcome === 'draw' ? 0.5 : 0))) || 0) * 100);
   });
+  /** Niveau estimé (perte moyenne par coup, calibrée comme dans le bilan) sur les 10 dernières parties analysées. */
+  level = computed(() => {
+    const last = this.stats().filter((s) => s.myRating > 0).slice(-10);
+    if (last.length < 3) return null;
+    const est = mean(last.map((s) => gameRating(s.acpl, s.myRating, 40, calibration(s.depth))));
+    return { est: Math.round(est / 10) * 10, rating: Math.round(mean(last.map((s) => s.myRating))) };
+  });
+
   /** Évolution : précision des 10 dernières parties moins celle des précédentes. */
   trend = computed(() => {
     const s = this.stats();

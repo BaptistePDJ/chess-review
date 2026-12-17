@@ -114,7 +114,8 @@ moyenne des précisions par coup, formule Lichess).
 - Bilan des 7 derniers jours (parties, V/N/D, score comparé à la semaine d'avant) et courbe du classement chess.com par cadence, tirés des parties chargées (visible même sans analyse) : dernier
   classement, évolution sur la période, glisser sur la courbe pour voir chaque partie ; score selon le niveau de
   l'adversaire (plus fort, même niveau, moins fort à 100 points près)
-- Tuiles (précision moyenne et tendance sur les 10 dernières, gaffes par partie, score), courbe de précision partie
+- Tuiles (précision moyenne et tendance sur les 10 dernières, gaffes par partie, score, niveau de jeu estimé sur les
+  10 dernières comparé à ton classement), courbe de précision partie
   après partie (touche un point pour ouvrir la partie), phase la plus faible, tableaux par cadence et par ouverture
 - « Après la théorie » : évolution moyenne de tes chances dans les 5 coups qui suivent la sortie du livre, coup moyen
   de sortie et part des parties où c'est toi qui en sors le premier
