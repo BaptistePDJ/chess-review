@@ -2,6 +2,7 @@ import '@angular/compiler';
 import { groupLeaks, repertoireOf } from '../src/app/core/opening-leaks';
 import { dueCount, isDue, reschedule } from '../src/app/core/srs';
 import { etaLabel } from '../src/app/core/eta';
+import { balanceOf, findEndgames, goalFor, materialOf, verdict } from '../src/app/core/endgames';
 import { PLAN_FAMILIES, planFor } from '../src/app/core/opening-plans';
 import { sanToSpeech, speakable } from '../src/app/core/speech';
 import { EvalStore } from '../src/app/core/eval-store';
@@ -195,4 +196,26 @@ test('planFor : familles et alias', () => {
   assert.equal(planFor('London System, with Bd3'), planFor('London System'));
   assert.equal(planFor('Inexistante'), null);
   for (const f of PLAN_FAMILIES) { const p = planFor(f)!; assert.ok(p.w.length && p.b.length && p.structure, f); }
+});
+
+test('finales : matériel, repérage dans les parties, objectif et verdict', () => {
+  assert.equal(materialOf('8/5k2/8/3r4/8/2R5/PP3K2/8 w - - 0 40', 'w'), 'T + 2 P');
+  assert.equal(materialOf('8/5k2/8/3r4/8/2R5/PP3K2/8 w - - 0 40', 'b'), 'T');
+  assert.equal(materialOf('8/5k2/8/8/8/1RR5/8/5K2 w - - 0 40', 'w'), '2 T');
+  assert.equal(balanceOf('8/5k2/8/3r4/8/2R5/PP3K2/8 w - - 0 40', 'b'), -2);
+  const pgn = '1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Bxc6 dxc6 5. O-O f6 6. d4 exd4 7. Nxd4 c5 8. Nb3 Qxd1 9. Rxd1 Bg4 10. f3 Be6 11. Nc3 Bd6 12. Be3 b6 13. a4 O-O-O 14. Kf2 Ne7 15. Rxd6 cxd6 16. Rd1 Kc7 17. Bf4 Rd7 18. Bxd6+ Rxd6 19. Rxd6 Kxd6 20. Nd2 Nc6 21. Nc4+ Bxc4 22. Ke3 Ne5 23. b3 Be6 24. Ke2 g5 25. Kd2 h5 26. Kc1 Rh7 27. Kb2 *';
+  const g = { url: 'u1', pgn, end_time: 1, rules: 'chess', time_class: 'blitz', time_control: '180', rated: true,
+    white: { username: 'Me', rating: 1500, result: 'win' }, black: { username: 'Op', rating: 1500, result: 'resigned' } } as unknown as ChessComGame;
+  assert.equal(findEndgames([g], 'me').length, 0, 'les Blancs ont trop peu de matériel : pas d’exercice');
+  const [e] = findEndgames([g], 'op');
+  assert.ok(e, 'une finale trouvée');
+  assert.equal(e.color, 'b');
+  assert.equal(e.fen.split(' ')[1], 'b');
+  assert.equal(e.outcome, 'loss');
+  assert.equal(goalFor(400), 'win');
+  assert.equal(goalFor(0), 'draw');
+  assert.equal(verdict('win', { mateFor: 'w' }, 'w'), true);
+  assert.equal(verdict('win', { draw: true }, 'w'), false);
+  assert.equal(verdict('draw', { draw: true }, 'b'), true);
+  assert.equal(verdict('draw', { cp: -500 }, 'b'), false);
 });

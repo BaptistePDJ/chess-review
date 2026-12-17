@@ -72,6 +72,12 @@ src/app/features/
    laissée en prise, autre pièce sans défense, autre) d'après la meilleure réponse adverse, en pourcentage ; toucher
    une ligne lance une séance sur ces positions (12 au plus, les plus récentes).
 
+« Finales de tes parties » : la première position de finale (6 pièces ou moins hors rois et pions, à ton tour, sans
+retard de plus de 2 points de matériel) de chacune de tes 12 parties les plus récentes qui en ont une, rejouée contre
+Stockfish (profondeur 14). Objectif selon l'évaluation de départ : gagner si tu es nettement mieux (+1,5), sinon tenir la
+nulle ; verdict au mat, à la nulle, ou d'après l'évaluation après 25 coups. Indice (flèche du meilleur coup), résultat
+✓ / ✗ gardé pour chaque finale.
+
 « Problème du jour » : le puzzle quotidien de chess.com (`/pub/puzzle`), joué sur l'échiquier (réponses de l'adversaire automatiques, tout mat accepté).
 
 Les explications sont générées par règles (chess.js + variante principale du moteur), sans IA externe.

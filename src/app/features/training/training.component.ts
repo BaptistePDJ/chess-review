@@ -6,11 +6,12 @@ import { SoundService } from '../../core/sound.service';
 import { StreakService } from '../../core/streak.service';
 import { Chess, Square } from 'chess.js';
 import { explainAttempt, explainBest, pieceName } from '../../core/explain';
-import { MOVE_LABELS, MoveClass, TrainingProblem } from '../../core/models';
+import { ChessComGame, MOVE_LABELS, MoveClass, TrainingProblem } from '../../core/models';
 import { ReviewService } from '../../core/review.service';
 import { ScanProgress, TRAINING_PRESETS, TrainingPreset, TrainingService } from '../../core/training.service';
 import { BoardComponent } from '../board/board.component';
 import { DailyPuzzleComponent } from '../daily-puzzle/daily-puzzle.component';
+import { EndgamesComponent } from '../endgames/endgames.component';
 import { etaLabel } from '../../core/eta';
 import { NotifyService } from '../../core/notify.service';
 
@@ -39,7 +40,7 @@ function shuffle<T>(a: T[]): T[] {
 @Component({
   selector: 'app-training',
   standalone: true,
-  imports: [BoardComponent, DailyPuzzleComponent],
+  imports: [BoardComponent, DailyPuzzleComponent, EndgamesComponent],
   template: `
     @if (phase() === 'idle') {
       <div class="card intro">
@@ -95,6 +96,7 @@ function shuffle<T>(a: T[]): T[] {
         @if (error()) { <p class="error">{{ error() }}</p> }
       </div>
       <app-daily-puzzle />
+      <app-endgames [games]="games()" [username]="username()" />
     } @else if (phase() === 'scanning') {
       <div class="card">
         @if (progress(); as p) {
@@ -231,6 +233,7 @@ function shuffle<T>(a: T[]): T[] {
 })
 export class TrainingComponent implements OnDestroy {
   username = input.required<string>();
+  games = input<ChessComGame[]>([]);
 
   private training = inject(TrainingService);
   private reviews = inject(ReviewService);

@@ -117,7 +117,7 @@ type Tab = 'games' | 'training' | 'openings' | 'progress';
 
       <div [hidden]="tab() !== 'training'" class="pane">
         @if (username()) {
-          @defer (when tab() === 'training'; prefetch on idle) { <app-training [username]="username()" /> }
+          @defer (when tab() === 'training'; prefetch on idle) { <app-training [username]="username()" [games]="games()" /> }
         } @else {
           <div class="empty">
             <h2>Travaille tes erreurs</h2>
