@@ -69,6 +69,24 @@ interface Pt { rating: number; date: number; opponent: string; x: number; y: num
         </p>
       </section>
     }
+    @if (vsLevel(); as lv) {
+      <section class="card">
+        <h3>Selon le niveau de l'adversaire</h3>
+        <p class="legend"><span><i class="sw w"></i>Victoires</span><span><i class="sw d"></i>Nulles</span><span><i class="sw l"></i>Défaites</span></p>
+        <div class="levels">
+          @for (b of lv; track b.key) {
+            <div class="lvl">
+              <span class="k">{{ b.label }}</span>
+              <span class="bar" role="img" [attr.aria-label]="b.win + ' victoires, ' + b.draw + ' nulles, ' + b.loss + ' défaites'">
+                <i class="w" [style.flex-grow]="b.win"></i><i class="d" [style.flex-grow]="b.draw"></i><i class="l" [style.flex-grow]="b.loss"></i>
+              </span>
+              <span class="v">{{ b.score }}&nbsp;% <small>· {{ b.n }} p.</small></span>
+            </div>
+          }
+        </div>
+        <p class="hint">Score (points marqués) selon l'écart de classement avec l'adversaire, sur les parties chargées.</p>
+      </section>
+    }
   `,
   styles: [`
     .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: .8rem; display: grid; gap: .4rem; min-width: 0; }
@@ -81,6 +99,17 @@ interface Pt { rating: number; date: number; opponent: string; x: number; y: num
     .sum strong { font-size: 1.4rem; }
     :host { display: grid; gap: 1rem; }
     .week .sum { font-size: .9rem; }
+    .levels { display: grid; gap: .45rem; }
+    .lvl { display: grid; grid-template-columns: minmax(0, 8.5rem) minmax(0, 1fr) 5.4rem; align-items: center; gap: .6rem; font-size: .85rem; }
+    .lvl .k { color: var(--muted); }
+    .lvl .v { font-weight: 600; white-space: nowrap; text-align: right; } .lvl small { font-weight: 400; color: var(--muted); }
+    .bar { display: flex; gap: 2px; height: .7rem; border-radius: 4px; overflow: hidden; background: var(--panel-2); }
+    .bar i { display: block; flex-basis: 0; min-width: 0; }
+    .legend { margin: 0; display: flex; gap: .8rem; font-size: .75rem; color: var(--muted); }
+    .legend span { display: inline-flex; align-items: center; gap: .3rem; }
+    .sw { width: .6rem; height: .6rem; border-radius: 2px; display: inline-block; }
+    .sw.w { background: var(--best); } .sw.d { background: var(--good); } .sw.l { background: var(--blunder); }
+    .bar .w { background: var(--best); } .bar .d { background: var(--good); } .bar .l { background: var(--blunder); }
     .win { color: var(--win-ink); } .loss { color: var(--loss-ink); }
     .up { color: var(--win-ink); } .down { color: var(--loss-ink); }
     .muted, .hint { color: var(--muted); font-size: .8rem; }
@@ -198,6 +227,30 @@ export class RatingChartComponent {
     if (!cur.n) return null;
     const prev = tally(now - 14 * 86400, now - 7 * 86400);
     return { ...cur, prev: prev.n >= 3 ? prev.score : null };
+  });
+
+  /** Score contre des adversaires plus forts, de même niveau (±100) ou plus faibles. */
+  vsLevel = computed(() => {
+    const me = this.username().toLowerCase();
+    const buckets = [
+      { key: 'up', label: 'Plus fort (+100)', n: 0, win: 0, draw: 0, loss: 0, score: 0 },
+      { key: 'eq', label: 'Même niveau', n: 0, win: 0, draw: 0, loss: 0, score: 0 },
+      { key: 'down', label: 'Moins fort (−100)', n: 0, win: 0, draw: 0, loss: 0, score: 0 },
+    ];
+    for (const g of this.games()) {
+      const white = g.white.username.toLowerCase() === me;
+      if (!white && g.black.username.toLowerCase() !== me) continue;
+      const mine = white ? g.white : g.black;
+      const opp = white ? g.black : g.white;
+      if (!mine.rating || !opp.rating) continue;
+      const diff = opp.rating - mine.rating;
+      const b = buckets[diff > 100 ? 0 : diff < -100 ? 2 : 1];
+      b.n++;
+      b[outcomeFor(g, me)]++;
+    }
+    const used = buckets.filter((b) => b.n > 0);
+    if (used.length < 2 || used.reduce((a, b) => a + b.n, 0) < 8) return null;
+    return used.map((b) => ({ ...b, score: Math.round(((b.win + b.draw / 2) / b.n) * 100) }));
   });
 
   hovered = computed(() => this.points()[this.hover()] ?? null);
