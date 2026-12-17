@@ -3,6 +3,7 @@ import { Chess } from 'chess.js';
 import { ideasOf } from '../../core/opening-ideas';
 import { BookNode, Family, OpeningBookService } from '../../core/opening-book.service';
 import { MoveClass } from '../../core/models';
+import { StatsService } from '../../core/stats.service';
 import { ReviewService } from '../../core/review.service';
 import { BoardComponent } from '../board/board.component';
 
@@ -71,6 +72,20 @@ function mainFrom(node: BookNode): string[] {
           class="search" placeholder="Rechercher (ex. Sicilian, Ruy Lopez, B90)…" aria-label="Rechercher une ouverture"
           [value]="query()" (input)="query.set($any($event.target).value)" />
       </div>
+
+      @if (!query() && mine().length) {
+        <div class="card mine">
+          <h3>Tes ouvertures</h3>
+          <p class="muted" style="margin:0;font-size:.85rem">D'après tes parties analysées : touche-en une pour t'entraîner.</p>
+          <div class="mine-list">
+            @for (m of mine(); track m.key) {
+              <button class="mine-item" (click)="setColor(m.family, m.color); openDrill(m.family)">
+                {{ m.family.name }} <small>{{ m.color === 'w' ? 'Blancs' : 'Noirs' }} · {{ m.n }} p. · {{ m.score }} %</small>
+              </button>
+            }
+          </div>
+        </div>
+      }
 
       <div class="list">
         @for (f of filtered(); track f.name) {
@@ -241,7 +256,19 @@ function mainFrom(node: BookNode): string[] {
            background: var(--panel); border-radius: 8px; padding: .7rem .9rem; }
     .fam-head { display: grid; } small { color: var(--muted); }
     .fam-actions { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
-    .seg { display: flex; gap: .3rem; flex-wrap: wrap; }
+    .seg { display: flex; gap: 0; }
+    .seg button { border-radius: 0; }
+    .seg button:first-child { border-radius: 6px 0 0 6px; }
+    .seg button:last-child { border-radius: 0 6px 6px 0; border-left: 0; }
+    @media (max-width: 600px) {
+      .fam-actions { display: grid; grid-template-columns: auto 1fr 1fr; width: 100%; }
+      .fam-actions > button { padding-inline: .4rem; }
+    }
+    .mine { display: grid; gap: .5rem; margin-top: .8rem; }
+    .mine h3 { margin: 0; font-size: .95rem; }
+    .mine-list { display: flex; gap: .4rem; flex-wrap: wrap; }
+    .mine-item { display: inline-flex; gap: .4rem; align-items: center; font-size: .85rem; }
+    .mine-item small { color: var(--muted); }
     .seg button.on { background: var(--accent); border-color: var(--accent); color: #1c2530; font-weight: 600; }
     .primary { background: var(--accent); border-color: var(--accent); color: #1c2530; font-weight: 600; }
     .primary:hover:not(:disabled) { background: #f1d386; }
@@ -272,6 +299,30 @@ export class OpeningsComponent implements OnDestroy {
   family = signal<Family | null>(null);
   private colors = signal<Record<string, Side>>({});
   color = signal<Side>('w');
+
+  private stats = inject(StatsService);
+
+  /** Familles jouées dans les parties analysées (du dernier pseudo utilisé), les moins bien réussies d'abord. */
+  mine = computed(() => {
+    const all = this.stats.all();
+    const user = all[all.length - 1]?.user;
+    if (!user) return [];
+    const fams = new Map(this.book.families().map((f) => [f.name, f]));
+    const groups = new Map<string, { family: Family; color: Side; n: number; pts: number }>();
+    for (const s of all) {
+      const family = s.user === user ? fams.get(s.opening) : undefined;
+      if (!family) continue;
+      const key = `${s.color}|${family.name}`;
+      const g = groups.get(key) ?? { family, color: s.color, n: 0, pts: 0 };
+      g.n++;
+      g.pts += s.outcome === 'win' ? 1 : s.outcome === 'draw' ? 0.5 : 0;
+      groups.set(key, g);
+    }
+    return [...groups.entries()]
+      .map(([key, g]) => ({ key, family: g.family, color: g.color, n: g.n, score: Math.round((g.pts / g.n) * 100) }))
+      .sort((a, b) => b.n - a.n)
+      .slice(0, 6);
+  });
 
   filtered = computed(() => {
     const q = this.query().trim().toLowerCase();
