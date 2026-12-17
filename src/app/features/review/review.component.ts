@@ -1619,6 +1619,9 @@ export class ReviewComponent implements OnDestroy {
     else if (e.key === 'Home') { this.stopAutoplay(); this.nav(0); }
     else if (e.key === 'End') { this.stopAutoplay(); this.nav(999); }
     else if (e.key === 'Escape') this.resume();
+    else if (e.key === 'f') this.flipped.set(!this.flipped());
+    else if (e.key === 'b' && this.review()) this.showBest.set(!this.showBest());
+    else if (e.key === 't' && this.review()) void this.showThreat();
     else if (e.key === ' ' && tag !== 'BUTTON') {
       e.preventDefault();
       this.toggleAutoplay();

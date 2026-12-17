@@ -23,6 +23,9 @@ Une fois l'analyse terminée, joue un coup sur l'échiquier depuis n'importe que
 Chaque coup joué est évalué par Stockfish (évaluation, classement, meilleur coup). Tu peux naviguer dans la variante
 (◀ ▶ ou flèches du clavier) ; la barre d'évaluation à gauche du plateau suit la position explorée. « Reprendre » (ou Échap) revient à la position de la partie d'où tu es parti.
 
+Clavier (ordinateur) : ← → coups, Début / Fin, Espace lecture automatique, F retourner l'échiquier, B flèche du meilleur
+coup, T menace de l'adversaire, Échap reprendre la partie.
+
 ## Structure
 
 ```
