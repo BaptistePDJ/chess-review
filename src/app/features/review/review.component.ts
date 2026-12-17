@@ -109,7 +109,7 @@ function formatEval(e: PositionEval | null | undefined): string {
         }
 
         @if (review()) {
-          <div class="coach" aria-live="polite">
+          <div class="coach" aria-live="polite" (touchstart)="swipeStart($event)" (touchend)="swipeEnd($event)">
             @if (retryState(); as rs) {
               <div class="retry" [class]="rs.status">
                 @switch (rs.status) {
@@ -1075,6 +1075,23 @@ export class ReviewComponent implements OnDestroy {
 
   cancel(): void {
     this.ctrl?.abort();
+  }
+
+  private touch: { x: number; y: number; t: number } | null = null;
+  swipeStart(e: TouchEvent): void {
+    const t = e.touches[0];
+    this.touch = t ? { x: t.clientX, y: t.clientY, t: Date.now() } : null;
+  }
+  /** Glisser horizontalement sur le commentaire : coup précédent / suivant. */
+  swipeEnd(e: TouchEvent): void {
+    const start = this.touch;
+    this.touch = null;
+    const t = e.changedTouches[0];
+    if (!start || !t || Date.now() - start.t > 600) return;
+    const dx = t.clientX - start.x;
+    const dy = t.clientY - start.y;
+    if (Math.abs(dx) < 50 || Math.abs(dy) > Math.abs(dx) * 0.6) return;
+    this.navBy(dx < 0 ? 1 : -1);
   }
 
   goUser(target: number): void {
