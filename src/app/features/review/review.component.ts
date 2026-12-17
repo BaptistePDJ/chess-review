@@ -5,6 +5,7 @@ import {
 } from '../../core/models';
 import { EngineService } from '../../core/engine.service';
 import { SoundService } from '../../core/sound.service';
+import { SpeechService } from '../../core/speech';
 import { StreakService } from '../../core/streak.service';
 import { BOARD_THEMES, BoardThemeService } from '../../core/board-theme.service';
 import { PHASE_LABELS, Phase, StatsService, phaseOf } from '../../core/stats.service';
@@ -349,8 +350,15 @@ function formatEval(e: PositionEval | null | undefined): string {
           <button class="toggle" [class.on]="sound.enabled()" (click)="sound.toggle()" [attr.aria-pressed]="sound.enabled()">
             {{ sound.enabled() ? '🔊 Sons' : '🔇 Sons' }}
           </button>
+          @if (speech.available) {
+            <button class="toggle" [class.on]="voice()" (click)="toggleVoice()" [attr.aria-pressed]="voice()"
+                    title="Lit à voix haute le commentaire de chaque coup">🗣 Commentaire vocal</button>
+          }
           <div class="actions">
           <button (click)="copyPgn()" [disabled]="!review()">{{ copied() ? '✓ PGN copié' : 'Copier le PGN annoté' }}</button>
+          @if (speech.available) {
+            <button (click)="listen()" [disabled]="!review()">{{ speech.speaking() ? '■ Arrêter la lecture' : '🔈 Écouter le bilan' }}</button>
+          }
           <button (click)="share()" [disabled]="!review()">{{ shared() ? '✓ Bilan copié' : '↗ Partager le bilan' }}</button>
           <button (click)="copyFen()">{{ fenCopied() ? '✓ Position copiée' : 'Copier la position' }}</button>
           <a class="ext" [href]="lichessUrl()" target="_blank" rel="noopener">Position sur Lichess ↗</a>
@@ -600,6 +608,37 @@ export class ReviewComponent implements OnDestroy {
     if (!ex || !m) return 'la position de départ';
     return `${Math.ceil(ex.basePly / 2)}${ex.basePly % 2 ? '.' : '...'} ${m.san}`;
   });
+
+  // ---------- lecture à voix haute ----------
+  readonly speech = inject(SpeechService);
+  voice = signal(readFlag('chess-review:voice'));
+
+  toggleVoice(): void {
+    const on = !this.voice();
+    this.voice.set(on);
+    try { localStorage.setItem('chess-review:voice', on ? '1' : '0'); } catch { /* ignoré */ }
+    if (on) this.speakMove();
+    else void this.speech.stop();
+  }
+
+  /** « Écouter le bilan » : précision, fautes et résumé de la partie ; un second toucher arrête la lecture. */
+  listen(): void {
+    if (this.speech.speaking()) {
+      void this.speech.stop();
+      return;
+    }
+    const lines = this.summaryLines().filter((l) => !l.startsWith('http')).map((l) => l.replace(/\(\d+ \/ \d+\)/, ''));
+    void this.speech.speak(lines.join('. ').replace(/\.\./g, '.'));
+  }
+
+  /** Commentaire vocal du coup affiché : numéro, coup, verdict et explication. */
+  private speakMove(): void {
+    const m = this.current();
+    if (!m) return;
+    const n = Math.ceil(this.ply() / 2);
+    const lines = this.coachLines();
+    void this.speech.speak(`${n}. ${m.san}. ${this.labels[m.cls]}. ${lines.join(' ')}`);
+  }
 
   moveNumber(ply: number): string {
     return `${Math.ceil(ply / 2)}${ply % 2 ? '.' : '...'}`;
@@ -987,9 +1026,10 @@ export class ReviewComponent implements OnDestroy {
   shared = signal(false);
 
   /** Résumé texte du bilan (précision, fautes, tournant, lien) : partage natif sur téléphone, sinon presse-papiers. */
-  async share(): Promise<void> {
+  /** Lignes du résumé du bilan (partage et lecture à voix haute). */
+  private summaryLines(): string[] {
     const r = this.review();
-    if (!r) return;
+    if (!r) return [];
     const g = this.game();
     const side = this.isPlayer() ? this.userColor() : 'w';
     const name = side === 'w' ? g.white.username : g.black.username;
@@ -1003,6 +1043,12 @@ export class ReviewComponent implements OnDestroy {
       ...this.story().map((l) => '• ' + l.text),
       g.url.startsWith('https://') ? g.url : '',
     ].filter(Boolean);
+    return lines;
+  }
+
+  async share(): Promise<void> {
+    const lines = this.summaryLines();
+    if (!lines.length) return;
     const text = lines.join('\n');
     try {
       if (navigator.share) {
@@ -1304,6 +1350,15 @@ export class ReviewComponent implements OnDestroy {
 
   constructor() {
     void this.book.load();
+    // Commentaire vocal : lu quand on s'arrête sur un coup (pas à chaque coup pendant un défilement rapide).
+    let voiceTimer: ReturnType<typeof setTimeout> | undefined;
+    effect(() => {
+      this.ply();
+      this.review();
+      if (!this.voice()) return;
+      clearTimeout(voiceTimer);
+      voiceTimer = setTimeout(() => untracked(() => this.speakMove()), 350);
+    });
     // Garde le coup affiché visible dans la liste (sans faire défiler toute la page).
     effect(() => {
       this.ply();
@@ -1631,10 +1686,19 @@ export class ReviewComponent implements OnDestroy {
   }
 
   ngOnDestroy(): void {
+    void this.speech.stop();
     this.stopAutoplay();
     this.ctrl?.abort();
     this.exploreCtrl?.abort();
     this.deepCtrl?.abort();
     this.threatCtrl?.abort();
+  }
+}
+
+function readFlag(key: string): boolean {
+  try {
+    return localStorage.getItem(key) === '1';
+  } catch {
+    return false;
   }
 }

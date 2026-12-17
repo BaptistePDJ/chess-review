@@ -173,6 +173,9 @@ Constats après comparaison avec chess.com :
 - **Pendules** et temps passé sur chaque coup (commentaires `[%clk]` des PGN chess.com) ; pièces prises et avance matérielle
 - Graphique du temps passé par coup (Blancs au-dessus, Noirs en dessous, fautes en couleur ; toucher pour y aller) et
   résumé : temps moyen, plus longue réflexion, fautes jouées vite
+- « 🔈 Écouter le bilan » : précision, fautes et résumé lus à voix haute ; « 🗣 Commentaire vocal » lit le verdict et
+  l'explication de chaque coup où tu t'arrêtes (coups en toutes lettres : « cavalier prend e5, échec ») ; synthèse vocale
+  du téléphone (plugin `@capacitor-community/text-to-speech` sur Android)
 - « Copier le PGN annoté » : symboles (!!, !, ?!, ?, ??), `[%eval]` et meilleur coup en commentaire (importable sur Lichess)
 - « Analyser cette position » : 3 meilleures lignes (MultiPV 3, profondeur + 4), chacune rejouable
 - « ⚠ Que menace l'adversaire ? » : coup que jouerait l'adversaire s'il pouvait rejouer (flèche rouge), menace de mat

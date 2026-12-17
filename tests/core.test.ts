@@ -2,6 +2,7 @@ import '@angular/compiler';
 import { groupLeaks, repertoireOf } from '../src/app/core/opening-leaks';
 import { dueCount, isDue, reschedule } from '../src/app/core/srs';
 import { etaLabel } from '../src/app/core/eta';
+import { sanToSpeech, speakable } from '../src/app/core/speech';
 import { EvalStore } from '../src/app/core/eval-store';
 import { Injector } from '@angular/core';
 import { test } from 'node:test';
@@ -173,4 +174,17 @@ test('etaLabel : rien trop tôt, puis une estimation en minutes', () => {
   assert.equal(etaLabel(0, 0.5, 60000), '');
   assert.match(etaLabel(1000, 0.5, 21000), /moins/);
   assert.equal(etaLabel(0 + 1, 0.25, 60001), '≈ 3 min restantes');
+});
+
+test('sanToSpeech / speakable : coups lus en français', () => {
+  assert.equal(sanToSpeech('Nxe5+'), 'cavalier prend e5, échec');
+  assert.equal(sanToSpeech('exd5'), 'pion e prend d5');
+  assert.equal(sanToSpeech('O-O-O'), 'grand roque');
+  assert.equal(sanToSpeech('e8=Q#'), 'pion e8 promotion en dame, échec et mat');
+  assert.equal(sanToSpeech('Rad1'), 'tour a d1');
+  assert.equal(speakable('🎯 Le moteur jouait Bb5. La case e5 est faible ≈ 2 coups'), 'Le moteur jouait fou b5. La case e5 est faible environ 2 coups');
+});
+
+test('speakable : nombres à la française', () => {
+  assert.equal(speakable('Précision 36.5 % · de −0.8 à −7.1 .'), 'Précision 36,5 %, de moins 0,8 à moins 7,1.');
 });
