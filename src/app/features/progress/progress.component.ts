@@ -7,6 +7,7 @@ import { RatingChartComponent } from './rating-chart.component';
 import { calibration, gameRating } from '../../core/elo';
 import { keepAwake } from '../../core/wake-lock';
 import { PrefetchService } from '../../core/prefetch.service';
+import { NotifyService } from '../../core/notify.service';
 import { etaLabel } from '../../core/eta';
 
 const CLASS_LABELS: Record<string, string> = { bullet: 'Bullet', blitz: 'Blitz', rapid: 'Rapide', daily: 'Par jour', classical: 'Classique' };
@@ -261,6 +262,7 @@ export class ProgressComponent implements OnDestroy {
   private reviews = inject(ReviewService);
   private book = inject(OpeningBookService);
   private prefetch = inject(PrefetchService);
+  private notify = inject(NotifyService);
   private ctrl?: AbortController;
 
   readonly w = W;
@@ -470,6 +472,7 @@ export class ProgressComponent implements OnDestroy {
     const list = this.pending().slice(0, n);
     const user = this.username();
     const release = await keepAwake();
+    void this.notify.askPermission();
     this.batchStart = Date.now();
     await this.book.load();
     try {
@@ -489,6 +492,7 @@ export class ProgressComponent implements OnDestroy {
         // Le point de vue doit être celui du joueur : on ignore une partie où il n'apparaît pas.
         if (outcomeFor(g, user)) this.statsService.record(g, r, user, BATCH_DEPTH, id?.entry.family, id?.ply);
       }
+      void this.notify.send('Analyse terminée', `${list.length} partie${list.length > 1 ? 's' : ''} analysée${list.length > 1 ? 's' : ''} : tes statistiques sont à jour.`, { tab: 'progress' });
     } catch (e) {
       if ((e as Error).name !== 'AbortError') console.error(e);
     } finally {

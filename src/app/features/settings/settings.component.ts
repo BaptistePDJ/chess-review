@@ -2,6 +2,7 @@ import { Component, ElementRef, HostListener, computed, inject, output, signal, 
 import { BOARD_THEMES, BoardThemeService, UiTheme, UiThemeService } from '../../core/board-theme.service';
 import { EngineService } from '../../core/engine.service';
 import { PrefetchService } from '../../core/prefetch.service';
+import { NotifyService } from '../../core/notify.service';
 import { ReviewService } from '../../core/review.service';
 import { SoundService } from '../../core/sound.service';
 import { BackupComponent } from '../backup/backup.component';
@@ -57,6 +58,11 @@ import { BackupComponent } from '../backup/backup.component';
       </label>
 
       <label class="row">
+        <span class="k">Me prévenir quand un bilan est prêt <small>(notification si tu as quitté l'appli pendant une analyse)</small></span>
+        <input type="checkbox" [checked]="notify.enabled()" (change)="notify.setEnabled($any($event.target).checked)" />
+      </label>
+
+      <label class="row">
         <span class="k">Moteurs en parallèle <small>(plus = plus rapide, plus de mémoire)</small></span>
         <select [value]="engine.maxWorkers()" (change)="engine.setMaxWorkers(+$any($event.target).value)">
           @for (n of workerChoices; track n) { <option [value]="n" [selected]="n === engine.maxWorkers()">{{ n }}</option> }
@@ -103,6 +109,7 @@ export class SettingsComponent {
   sound = inject(SoundService);
   engine = inject(EngineService);
   prefetch = inject(PrefetchService);
+  notify = inject(NotifyService);
   readonly boardThemes = BOARD_THEMES;
   readonly workerChoices = [1, 2, 3, 4, 6, 8];
   readonly modes: { id: UiTheme; label: string }[] = [

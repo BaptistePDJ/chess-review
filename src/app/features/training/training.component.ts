@@ -12,6 +12,7 @@ import { ScanProgress, TRAINING_PRESETS, TrainingPreset, TrainingService } from 
 import { BoardComponent } from '../board/board.component';
 import { DailyPuzzleComponent } from '../daily-puzzle/daily-puzzle.component';
 import { etaLabel } from '../../core/eta';
+import { NotifyService } from '../../core/notify.service';
 
 type Phase = 'idle' | 'scanning' | 'solving' | 'done';
 type Status = 'asking' | 'checking' | 'wrong' | 'right' | 'alt' | 'revealed';
@@ -298,6 +299,7 @@ export class TrainingComponent implements OnDestroy {
   private sound = inject(SoundService);
   streakService = inject(StreakService);
   private prefetch = inject(PrefetchService);
+  private notify = inject(NotifyService);
 
   constructor() {
     // Carillon / vibration selon le verdict.
@@ -355,6 +357,7 @@ export class TrainingComponent implements OnDestroy {
     this.phase.set('scanning');
     const ctrl = (this.scanCtrl = new AbortController());
     const release = await keepAwake();
+    void this.notify.askPermission();
     this.scanStart = Date.now();
     try {
       await this.training.scan(
@@ -370,6 +373,8 @@ export class TrainingComponent implements OnDestroy {
         this.phase.set('idle');
         return;
       }
+      const n = this.problems().length;
+      void this.notify.send('Exercices prêts', `${n} exercice${n > 1 ? 's' : ''} tiré${n > 1 ? 's' : ''} de tes défaites t'attend${n > 1 ? 'ent' : ''}.`, { tab: 'training' });
       this.startSolving();
     } catch (e) {
       if ((e as Error).name === 'AbortError') return; // arrêt volontaire, géré par les boutons

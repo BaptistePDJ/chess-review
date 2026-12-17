@@ -1,5 +1,6 @@
 import { Injectable, inject, signal } from '@angular/core';
-import { ChessComGame } from './models';
+import { ChessComGame, outcomeFor } from './models';
+import { NotifyService } from './notify.service';
 import { OpeningBookService } from './opening-book.service';
 import { ReviewService } from './review.service';
 import { StatsService } from './stats.service';
@@ -17,13 +18,15 @@ const MAX_GAMES = 3;
 /**
  * Pré-analyse en arrière-plan des dernières parties jouées (jusqu'à 3, de moins de 48 h) : quand on les ouvre, le bilan
  * est instantané, et l'onglet Progrès les compte déjà. Annulée dès qu'un bilan s'ouvre (les positions déjà évaluées
- * restent en mémoire et servent quand même).
+ * restent en mémoire et servent quand même). Continue si l'appli passe en arrière-plan, et prévient alors par une
+ * notification quand un bilan est prêt.
  */
 @Injectable({ providedIn: 'root' })
 export class PrefetchService {
   private reviews = inject(ReviewService);
   private stats = inject(StatsService);
   private book = inject(OpeningBookService);
+  private notify = inject(NotifyService);
   private ctrl?: AbortController;
   private timer?: ReturnType<typeof setTimeout>;
   private gen = 0;
@@ -59,7 +62,7 @@ export class PrefetchService {
     const ctrl = (this.ctrl = new AbortController());
     this.timer = setTimeout(async () => {
       for (const g of todo) {
-        if (ctrl.signal.aborted || document.hidden) break;
+        if (ctrl.signal.aborted) break;
         this.running.set(g.url);
         try {
           const r = await this.reviews.analyze(g.pgn, depth, () => {}, ctrl.signal, g.url);
@@ -68,7 +71,13 @@ export class PrefetchService {
           await this.book.load().catch(() => {});
           const id = this.book.ready() ? this.book.identify(r.fens) : null;
           const me = username.toLowerCase();
-          if (g.white.username.toLowerCase() === me || g.black.username.toLowerCase() === me) this.stats.record(g, r, username, depth, id?.entry.family, id?.ply);
+          const side = g.white.username.toLowerCase() === me ? 'w' : g.black.username.toLowerCase() === me ? 'b' : null;
+          if (side) {
+            this.stats.record(g, r, username, depth, id?.entry.family, id?.ply);
+            const opp = side === 'w' ? g.black.username : g.white.username;
+            const res = { win: 'Victoire', draw: 'Nulle', loss: 'Défaite' }[outcomeFor(g, me)];
+            void this.notify.send(`Bilan prêt : ${res.toLowerCase()} contre ${opp}`, `Ta précision : ${Math.round(r.accuracy[side])} %. Touche pour voir le bilan.`, { url: g.url });
+          }
           onDone();
         } catch {
           break; // annulée ou moteur indisponible : le bilan se fera à l'ouverture

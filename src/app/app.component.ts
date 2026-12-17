@@ -1,5 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, HostListener, computed, inject, signal } from '@angular/core';
+import { Component, HostListener, computed, effect, inject, signal, untracked } from '@angular/core';
+import { NotifyService } from './core/notify.service';
 import { ChessComService } from './core/chesscom.service';
 import { PrefetchService } from './core/prefetch.service';
 import { Scheduled, dueCount } from './core/srs';
@@ -221,6 +222,7 @@ type Tab = 'games' | 'training' | 'openings' | 'progress';
 export class AppComponent {
   private chesscom = inject(ChessComService);
   prefetch = inject(PrefetchService);
+  private notify = inject(NotifyService);
   private engine = inject(EngineService);
   /** Applique le thème d'échiquier mémorisé dès le lancement. */
   private boardTheme = inject(BoardThemeService);
@@ -255,6 +257,18 @@ export class AppComponent {
     if (saved) void this.search(saved);
     // Moteur préchauffé pendant que l'utilisateur choisit sa partie.
     setTimeout(() => this.engine.warmup(), 1200);
+    // Notification « bilan prêt » touchée : on ouvre la partie (ou l'onglet concerné).
+    void this.notify.init();
+    effect(() => {
+      const o = this.notify.opened();
+      if (!o) return;
+      untracked(() => {
+        this.notify.opened.set(null);
+        const g = o.url ? this.games().find((x) => x.url === o.url) : null;
+        if (g) this.openFromProgress(g);
+        else if (o.tab) this.goTab(o.tab as Tab);
+      });
+    });
   }
 
   /** Dernière partie ouverte (pour la reprendre depuis la liste). */

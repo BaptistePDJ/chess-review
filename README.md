@@ -210,6 +210,9 @@ Cinq thèmes d'échiquier et sons de coups dans les réglages du bilan.
 - Tirer la liste vers le bas (en haut de page) pour l'actualiser
 - Recherche par adversaire ou par ouverture, filtres par cadence, résultat, « À analyser » et couleur (♔ / ♚ ; le bilan
   V/N/D suit la cadence et la couleur choisies)
+- Notification « Bilan prêt » (précision, résultat) si tu as quitté l'appli pendant une pré-analyse ; aussi à la fin
+  d'une analyse en série (Progrès) et d'une recherche d'exercices (Entraînement). La toucher ouvre la partie ou l'onglet.
+  Désactivable dans les Réglages (plugin `@capacitor/local-notifications` sur Android)
 - Pré-analyse : les 3 dernières parties (jouées il y a moins de 48 h) sont analysées en arrière-plan après le chargement
   (étiquette « Analyse… ») ; leur bilan s'ouvre ensuite instantanément et l'onglet Progrès les compte déjà.
   Désactivable dans les Réglages
@@ -217,5 +220,4 @@ Cinq thèmes d'échiquier et sons de coups dans les réglages du bilan.
 
 ## Pistes suivantes
 
-- Notifications Android quand une partie récente est pré-analysée
 - Synchronisation de la sauvegarde entre plusieurs appareils
