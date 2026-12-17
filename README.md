@@ -60,6 +60,8 @@ src/app/features/
 6. Problèmes ratés (solution affichée, passés ou trouvés après plusieurs essais) mémorisés par pseudo : « Revoir mes ratés »
    les repropose jusqu'à ce qu'ils soient trouvés du premier coup.
 
+« Problème du jour » : le puzzle quotidien de chess.com (`/pub/puzzle`), joué sur l'échiquier (réponses de l'adversaire automatiques, tout mat accepté).
+
 Les explications sont générées par règles (chess.js + variante principale du moteur), sans IA externe.
 
 ## Import PGN (onglet « Parties »)

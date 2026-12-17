@@ -5,6 +5,7 @@ import { MOVE_LABELS, MoveClass, TrainingProblem } from '../../core/models';
 import { ReviewService } from '../../core/review.service';
 import { ScanProgress, TRAINING_PRESETS, TrainingPreset, TrainingService } from '../../core/training.service';
 import { BoardComponent } from '../board/board.component';
+import { DailyPuzzleComponent } from '../daily-puzzle/daily-puzzle.component';
 
 type Phase = 'idle' | 'scanning' | 'solving' | 'done';
 type Status = 'asking' | 'checking' | 'wrong' | 'right' | 'alt' | 'revealed';
@@ -31,7 +32,7 @@ function shuffle<T>(a: T[]): T[] {
 @Component({
   selector: 'app-training',
   standalone: true,
-  imports: [BoardComponent],
+  imports: [BoardComponent, DailyPuzzleComponent],
   template: `
     @if (phase() === 'idle') {
       <div class="card intro">
@@ -64,6 +65,7 @@ function shuffle<T>(a: T[]): T[] {
         </p>
         @if (error()) { <p class="error">{{ error() }}</p> }
       </div>
+      <app-daily-puzzle />
     } @else if (phase() === 'scanning') {
       <div class="card">
         @if (progress(); as p) {
@@ -161,6 +163,7 @@ function shuffle<T>(a: T[]): T[] {
   `,
   styles: [`
     :host { display: block; }
+    app-daily-puzzle { display: block; margin-top: 1rem; }
     .card { background: var(--panel); border-radius: 8px; padding: 1rem; display: grid; gap: .7rem; align-content: start; }
     .intro { max-width: 640px; }
     h2, h3 { margin: 0; font-family: var(--serif); font-weight: 600; }
