@@ -254,6 +254,7 @@ function formatEval(e: PositionEval | null | undefined): string {
                   @if (side.key === userColor()) {
                     @let d = r.accuracy[side.key] - avg;
                     <span class="avg-cmp" [class.up]="d >= 0" [class.down]="d < 0">{{ d >= 0 ? '▲' : '▼' }} {{ abs(d).toFixed(1) }} vs ta moyenne ({{ avg.toFixed(1) }})</span>
+                    @if (isRecord()) { <span class="record">🏆 Ta meilleure précision</span> }
                   }
                 }
                 <span class="elo">≈ {{ elo(side.key) }} <small>Elo estimé</small></span>
@@ -357,7 +358,8 @@ function formatEval(e: PositionEval | null | undefined): string {
     .threat { margin: .3rem 0 0; font-size: .85rem; color: var(--loss-ink); animation: fade-up 200ms ease-out; }
     .threat.none { color: var(--muted); }
     .cc { color: var(--muted); font-size: .75rem; }
-    .avg-cmp { font-size: .75rem; } .avg-cmp.up { color: var(--win-ink); } .avg-cmp.down { color: var(--loss-ink); }
+    .avg-cmp { font-size: .75rem; }
+    .record { font-size: .75rem; font-weight: 600; color: var(--accent-ink); animation: pop-in 220ms ease-out; } .avg-cmp.up { color: var(--win-ink); } .avg-cmp.down { color: var(--loss-ink); }
     .add-train { margin-left: .5rem; font-size: .78rem; padding: .2rem .5rem; min-height: 0; }
     .summary .card, .story, .moments { animation: fade-up 260ms ease-out both; }
     .summary .card:nth-child(2) { animation-delay: 60ms; } .story { animation-delay: 120ms; } .moments { animation-delay: 160ms; }
@@ -765,13 +767,22 @@ export class ReviewComponent implements OnDestroy {
     return out;
   });
 
+  private otherStats = computed(() => {
+    if (!this.isPlayer() || !this.review()) return [];
+    const id = this.game().url;
+    return this.stats.forUser(this.username()).filter((s) => s.id !== id);
+  });
   /** Précision moyenne du joueur sur ses autres parties analysées (au moins 3). */
   myAverage = computed(() => {
-    if (!this.isPlayer() || !this.review()) return null;
-    const id = this.game().url;
-    const others = this.stats.forUser(this.username()).filter((s) => s.id !== id);
-    if (others.length < 3) return null;
-    return others.reduce((a, s) => a + s.accuracy, 0) / others.length;
+    const others = this.otherStats();
+    return others.length < 3 ? null : others.reduce((a, s) => a + s.accuracy, 0) / others.length;
+  });
+  /** Meilleure précision jamais obtenue (sur au moins 5 autres parties analysées). */
+  isRecord = computed(() => {
+    const others = this.otherStats();
+    const r = this.review();
+    if (!r || others.length < 5 || this.refining()) return false;
+    return r.accuracy[this.userColor()] > Math.max(...others.map((s) => s.accuracy));
   });
   abs = Math.abs;
 
