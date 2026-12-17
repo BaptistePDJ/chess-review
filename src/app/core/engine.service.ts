@@ -148,9 +148,15 @@ export class EngineService {
         slot.worker = worker;
         // Un moteur peut planter (mémoire insuffisante sur mobile) : on le retire du pool et on relance la tâche.
         worker.addEventListener('error', () => this.crash(slot));
-        await this.sendAndWait(worker, 'uci', 'uciok');
-        worker.postMessage('setoption name MultiPV value 2');
-        await this.sendAndWait(worker, 'isready', 'readyok');
+        // Garde-fou : un moteur qui ne répond pas au démarrage est abandonné (sinon l'analyse attendrait indéfiniment).
+        await Promise.race([
+          (async () => {
+            await this.sendAndWait(worker, 'uci', 'uciok');
+            worker.postMessage('setoption name MultiPV value 2');
+            await this.sendAndWait(worker, 'isready', 'readyok');
+          })(),
+          new Promise<never>((_, reject) => setTimeout(() => reject(new Error('Le moteur ne démarre pas.')), 30000)),
+        ]);
         slot.busy = false;
         this.pump();
       })
@@ -171,7 +177,8 @@ export class EngineService {
     slot.job = undefined;
     // Pool réduit d'un moteur pour éviter de replanter ; la tâche repart sur un autre (ou un nouveau) moteur.
     if (this.maxWorkers() > 1 && this.slots.length >= 1) this.maxWorkers.set(this.maxWorkers() - 1);
-    if (job && !job.signal?.aborted) {
+    if (job?.signal?.aborted) job.reject(abortError());
+    else if (job) {
       job.retries = (job.retries ?? 0) + 1;
       if (job.retries > 2) job.reject(new Error('Le moteur a planté (mémoire insuffisante ?). Essaie avec moins de moteurs en parallèle.'));
       else this.pending.unshift(job);
@@ -205,6 +212,13 @@ export class EngineService {
     const sign = job.fen.split(' ')[1] === 'w' ? 1 : -1;
     const lines = new Map<number, { cp: number; mate: number | null; pv: string[]; depth: number }>();
     let aborted = false;
+    // Garde-fou : sans « bestmove » bien après le temps imparti, le moteur est considéré comme bloqué et remplacé.
+    const watchdog = setTimeout(() => {
+      if (slot.job !== job) return;
+      worker.removeEventListener('message', onMsg);
+      job.signal?.removeEventListener('abort', onAbort);
+      this.crash(slot);
+    }, job.movetime + 15000);
 
     const onAbort = () => {
       aborted = true;
@@ -226,6 +240,7 @@ export class EngineService {
             : { cp: (v > 0 ? 10000 : -10000) * sign, mate: v * sign, pv, depth: reached },
         );
       } else if (line.startsWith('bestmove')) {
+        clearTimeout(watchdog);
         worker.removeEventListener('message', onMsg);
         job.signal?.removeEventListener('abort', onAbort);
         slot.busy = false;
