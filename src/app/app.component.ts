@@ -21,6 +21,12 @@ type Tab = 'games' | 'training' | 'openings' | 'progress';
   standalone: true,
   imports: [GameListComponent, OpeningsComponent, PgnImportComponent, ProgressComponent, ReviewComponent, SettingsComponent, TrainingComponent, WhatsNewComponent],
   template: `
+    @if (pull() > 0) {
+      <div class="ptr" [style.height.px]="pull()" aria-hidden="true">
+        <span [class.ready]="pull() >= pullThreshold" [style.transform]="'rotate(' + pull() * 4 + 'deg)'">↻</span>
+        {{ pull() >= pullThreshold ? 'Relâche pour actualiser' : 'Tire pour actualiser' }}
+      </div>
+    }
     @if (settingsOpen()) {
       @defer { <app-settings (close)="closeSettings()" /> }
     }
@@ -147,6 +153,10 @@ type Tab = 'games' | 'training' | 'openings' | 'progress';
     </main>
   `,
   styles: [`
+    .ptr { position: fixed; top: 0; left: 0; right: 0; z-index: 50; display: flex; align-items: center; justify-content: center; gap: .5rem;
+           overflow: hidden; color: var(--muted); font-size: .85rem; background: linear-gradient(var(--panel), transparent); pointer-events: none; }
+    .ptr span { display: inline-block; font-size: 1.2rem; }
+    .ptr span.ready { color: var(--accent); }
     .resume { display: flex; gap: .4rem; flex-wrap: wrap; }
     .resume button { flex: 1 1 auto; text-align: left; font-size: .9rem; background: var(--panel); border-color: var(--line); }
     .pane:not([hidden]) { animation: fade-up 180ms ease-out; }
@@ -451,7 +461,40 @@ export class AppComponent {
     void this.search(this.lastTried() || this.username());
   }
 
+  // ---------- tirer pour actualiser (liste des parties, en haut de page) ----------
+  readonly pullThreshold = 64;
+  pull = signal(0);
+  private pullStart: number | null = null;
+
+  @HostListener('document:touchstart', ['$event'])
+  onTouchStart(e: TouchEvent): void {
+    const ok = this.tab() === 'games' && !this.selected() && !this.settingsOpen() && !!this.username() && !this.loading()
+      && window.scrollY <= 0 && e.touches.length === 1;
+    this.pullStart = ok ? e.touches[0].clientY : null;
+  }
+
+  @HostListener('document:touchmove', ['$event'])
+  onTouchMove(e: TouchEvent): void {
+    if (this.pullStart === null) return;
+    const dy = e.touches[0].clientY - this.pullStart;
+    if (window.scrollY > 0 || dy <= 0) {
+      this.pull.set(0);
+      return;
+    }
+    this.pull.set(Math.min(96, Math.round(dy * 0.5)));
+  }
+
+  @HostListener('document:touchend')
+  @HostListener('document:touchcancel')
+  onTouchEnd(): void {
+    if (this.pullStart !== null && this.pull() >= this.pullThreshold) this.refresh();
+    this.pullStart = null;
+    this.pull.set(0);
+  }
+
   refresh(): void {
-    if (this.username()) void this.search(this.username());
+    if (!this.username()) return;
+    this.chesscom.forgetArchives(this.username());
+    void this.search(this.username());
   }
 }

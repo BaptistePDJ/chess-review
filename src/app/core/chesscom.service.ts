@@ -49,6 +49,11 @@ export class ChessComService {
   }
 
   private archiveCache = new Map<string, Promise<string[]>>();
+  /** Actualisation demandée : la liste des mois d'archives est relue (un nouveau mois a pu commencer). */
+  forgetArchives(username: string): void {
+    this.archiveCache.delete(username);
+  }
+
   private archives(username: string): Promise<string[]> {
     let p = this.archiveCache.get(username);
     if (!p) {
