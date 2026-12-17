@@ -633,7 +633,6 @@ export class ReviewComponent implements OnDestroy {
     }
   }
 
-  /** Les fautes les plus coûteuses du joueur (jusqu'à 5), dans l'ordre de la partie. */
   /** Le joueur fait-il partie de la partie (sinon pas de résumé personnalisé) ? */
   private isPlayer = computed(() => {
     const u = this.username();
@@ -703,6 +702,7 @@ export class ReviewComponent implements OnDestroy {
     return lines;
   });
 
+  /** Les fautes les plus coûteuses du joueur (jusqu'à 5), dans l'ordre de la partie. */
   keyMoments = computed(() => {
     const moves = this.review()?.moves ?? [];
     const me = this.userColor();
@@ -1014,7 +1014,7 @@ export class ReviewComponent implements OnDestroy {
       lastVerdict = key;
       if (st === 'solved') untracked(() => {
         this.sound.feedback(true);
-        this.streakService.solved();
+        this.streakService.solved(`retry:${this.game().url}:${this.retry()?.ply}`);
       });
       else if (st === 'wrong') untracked(() => this.sound.feedback(false));
     });
@@ -1030,6 +1030,9 @@ export class ReviewComponent implements OnDestroy {
     this.ctrl?.abort();
     this.stopExplore();
     const ctrl = (this.ctrl = new AbortController());
+    this.retry.set(null);
+    this.deepCtrl?.abort();
+    this.deep.set(null);
     const g = this.game();
     const depth = this.depth();
     this.review.set(null);
@@ -1258,7 +1261,8 @@ export class ReviewComponent implements OnDestroy {
   onKey(e: KeyboardEvent): void {
     if (this.el.nativeElement.offsetParent === null) return; // onglet masqué
     const tag = (e.target as HTMLElement | null)?.tagName;
-    if (tag === 'INPUT' || tag === 'SELECT') return;
+    if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || (e.target as HTMLElement | null)?.isContentEditable) return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return; // raccourcis du navigateur
     if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) e.preventDefault(); // pas de défilement de la page
     if (e.key === 'ArrowLeft') this.navBy(-1);
     else if (e.key === 'ArrowRight') this.navBy(1);
@@ -1275,5 +1279,6 @@ export class ReviewComponent implements OnDestroy {
     this.stopAutoplay();
     this.ctrl?.abort();
     this.exploreCtrl?.abort();
+    this.deepCtrl?.abort();
   }
 }

@@ -235,6 +235,10 @@ export class ReviewService {
     if (hit) return hit;
     const ev = await this.engine.evaluate(fen, depth, signal, { ...opts, multiPv });
     this.cache.set(key, ev);
+    // Mémoire bornée (analyses en série de dizaines de parties) : on oublie les plus anciennes positions.
+    if (this.cache.size > 6000) {
+      for (const k of [...this.cache.keys()].slice(0, 1000)) this.cache.delete(k);
+    }
     return ev;
   }
 

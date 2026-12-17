@@ -104,7 +104,7 @@ export class DailyPuzzleComponent implements OnDestroy {
       const st = this.state();
       if (st === 'solved') untracked(() => {
         this.sound.feedback(true);
-        this.streakService.solved();
+        this.streakService.solved(`daily:${this.puzzle()?.url ?? ''}`);
       });
       else if (st === 'wrong') untracked(() => this.sound.feedback(false));
     });

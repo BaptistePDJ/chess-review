@@ -406,7 +406,15 @@ export class ProgressComponent implements OnDestroy {
     try {
       for (const [k, g] of list.entries()) {
         this.batch.set({ game: k + 1, games: list.length, done: 0, total: 1 });
-        const r = await this.reviews.analyze(g.pgn, BATCH_DEPTH, (done, total) => this.batch.set({ game: k + 1, games: list.length, done, total }), ctrl.signal, g.url);
+        let r;
+        try {
+          r = await this.reviews.analyze(g.pgn, BATCH_DEPTH, (done, total) => this.batch.set({ game: k + 1, games: list.length, done, total }), ctrl.signal, g.url);
+        } catch (e) {
+          // Une partie illisible n'arrête pas la série : on passe à la suivante.
+          if ((e as Error).name === 'AbortError') throw e;
+          console.warn('Partie ignorée', g.url, e);
+          continue;
+        }
         if (ctrl.signal.aborted) return;
         const id = this.book.ready() ? this.book.identify(r.fens) : null;
         // Le point de vue doit être celui du joueur : on ignore une partie où il n'apparaît pas.

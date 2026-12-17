@@ -24,8 +24,15 @@ export class StreakService {
     return n;
   });
 
-  solved(): void {
+  private counted = new Set<string>();
+
+  /** Un exercice réussi ; `id` évite de compter deux fois le même dans la journée (problème du jour rejoué…). */
+  solved(id?: string): void {
     const key = dayOf();
+    if (id) {
+      if (this.counted.has(`${key}|${id}`)) return;
+      this.counted.add(`${key}|${id}`);
+    }
     const next = { ...this.days(), [key]: (this.days()[key] ?? 0) + 1 };
     const keep = Object.keys(next).sort().slice(-60);
     const trimmed = Object.fromEntries(keep.map((k) => [k, next[k]]));

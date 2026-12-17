@@ -275,7 +275,7 @@ export class TrainingComponent implements OnDestroy {
       const st = this.status();
       if (st === 'right' || st === 'alt') untracked(() => {
         this.sound.feedback(true);
-        this.streakService.solved();
+        this.streakService.solved(`pb:${this.current()?.id ?? ''}`);
       });
       else if (st === 'wrong') untracked(() => this.sound.feedback(false));
     });

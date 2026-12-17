@@ -161,7 +161,9 @@ export class EngineService {
         this.pump();
       })
       .catch((err) => {
-        this.slots.splice(this.slots.indexOf(slot), 1);
+        // (le moteur a pu être déjà retiré du pool par `crash`)
+        const i = this.slots.indexOf(slot);
+        if (i >= 0) this.slots.splice(i, 1);
         slot.worker?.terminate();
         this.enginePath = undefined;
         for (const job of this.pending.splice(0)) job.reject(err);
