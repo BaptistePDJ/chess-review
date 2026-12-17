@@ -1,10 +1,13 @@
-import { Component, ElementRef, HostListener, OnDestroy, computed, inject, signal } from '@angular/core';
+import { Component, ElementRef, HostListener, OnDestroy, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { Chess } from 'chess.js';
 import { ideasOf } from '../../core/opening-ideas';
 import { BookNode, Family, OpeningBookService } from '../../core/opening-book.service';
-import { MoveClass } from '../../core/models';
+import { ChessComGame, MoveClass } from '../../core/models';
+import { OpeningLeak, Repertoire, groupLeaks, leakOf, repertoireOf } from '../../core/opening-leaks';
+import { StatsService } from '../../core/stats.service';
 import { ReviewService } from '../../core/review.service';
 import { BoardComponent } from '../board/board.component';
+import { OpeningPlanComponent } from './opening-plan.component';
 
 const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 
@@ -51,7 +54,7 @@ function mainFrom(node: BookNode): string[] {
 @Component({
   selector: 'app-openings',
   standalone: true,
-  imports: [BoardComponent],
+  imports: [BoardComponent, OpeningPlanComponent],
   template: `
     @if (!book.ready()) {
       @if (book.failed()) {
@@ -71,6 +74,50 @@ function mainFrom(node: BookNode): string[] {
           class="search" placeholder="Rechercher (ex. Sicilian, Ruy Lopez, B90)…" aria-label="Rechercher une ouverture"
           [value]="query()" (input)="query.set($any($event.target).value)" />
       </div>
+
+      @if (!query() && mine().length) {
+        <div class="card mine">
+          <h3>Tes ouvertures</h3>
+          <p class="muted" style="margin:0;font-size:.85rem">D'après tes parties analysées : touche-en une pour t'entraîner.</p>
+          <div class="mine-list">
+            @for (m of mine(); track m.key) {
+              <button class="mine-item" (click)="setColor(m.family, m.color); openDrill(m.family)">
+                {{ m.family.name }} <small>{{ m.color === 'w' ? 'Blancs' : 'Noirs' }} · {{ m.n }} p. · {{ m.score }} %</small>
+              </button>
+            }
+          </div>
+        </div>
+      }
+
+      @if (!query() && repertoire(); as rep) {
+        <div class="card rep">
+          <h3>Ton répertoire</h3>
+          <p class="muted" style="margin:0;font-size:.85rem">D'après tes parties chargées : nombre de parties et score.</p>
+          @if (rep.white.length) {
+            <div class="rep-row"><span class="k">Avec les Blancs</span>
+              <span class="moves">@for (l of rep.white; track l.move) { <span class="mv"><b>1. {{ l.move }}</b> {{ l.n }} p. · {{ l.score }}&nbsp;%</span> }</span>
+            </div>
+          }
+          @for (b of rep.black; track b.vs) {
+            <div class="rep-row"><span class="k">Contre 1. {{ b.vs }}</span>
+              <span class="moves">@for (l of b.replies; track l.move) { <span class="mv"><b>1… {{ l.move }}</b> {{ l.n }} p. · {{ l.score }}&nbsp;%</span> }</span>
+            </div>
+          }
+        </div>
+      }
+
+      @if (!query() && leaks().length) {
+        <div class="card leaks">
+          <h3>Tes sorties de théorie fréquentes</h3>
+          <p class="muted" style="margin:0;font-size:.85rem">D'après tes parties chargées : là où tu quittes le livre le plus souvent.</p>
+          @for (l of leaks(); track l.family + l.path.join() + l.played) {
+            <button class="leak" (click)="openLeak(l)">
+              <span><b>{{ l.family }}</b> · {{ l.color === 'w' ? 'Blancs' : 'Noirs' }}, coup {{ l.moveNo }}</span>
+              <span>Tu joues <b class="played">{{ l.played }}</b> ({{ l.n }} fois, {{ l.score }}&nbsp;% des points) · la théorie : <b class="main">{{ l.main }}</b></span>
+            </button>
+          }
+        </div>
+      }
 
       <div class="list">
         @for (f of filtered(); track f.name) {
@@ -141,6 +188,8 @@ function mainFrom(node: BookNode): string[] {
               }
             </div>
           </div>
+
+          <app-opening-plan [family]="family()!.name" [color]="color()" [open]="true" />
 
           <div class="card">
             <h3>Continuations dans le livre</h3>
@@ -241,7 +290,28 @@ function mainFrom(node: BookNode): string[] {
            background: var(--panel); border-radius: 8px; padding: .7rem .9rem; }
     .fam-head { display: grid; } small { color: var(--muted); }
     .fam-actions { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
-    .seg { display: flex; gap: .3rem; flex-wrap: wrap; }
+    .seg { display: flex; gap: 0; }
+    .seg button { border-radius: 0; }
+    .seg button:first-child { border-radius: 6px 0 0 6px; }
+    .seg button:last-child { border-radius: 0 6px 6px 0; border-left: 0; }
+    @media (max-width: 600px) {
+      .fam-actions { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr); width: 100%; }
+      .fam { min-width: 0; }
+      .fam-actions > button { padding-inline: .4rem; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    }
+    .mine { display: grid; gap: .5rem; margin-top: .8rem; }
+    .mine h3 { margin: 0; font-size: .95rem; }
+    .mine-list { display: flex; gap: .4rem; flex-wrap: wrap; }
+    .mine-item { display: inline-flex; gap: .4rem; align-items: center; font-size: .85rem; }
+    .leaks { display: grid; gap: .4rem; }
+    .rep { display: grid; gap: .45rem; }
+    .rep-row { display: grid; gap: .2rem; font-size: .85rem; }
+    .rep-row .k { color: var(--muted); font-size: .78rem; }
+    .moves { display: flex; flex-wrap: wrap; gap: .3rem; }
+    .mv { background: var(--panel-2); border-radius: 6px; padding: .15rem .45rem; white-space: nowrap; }
+    .leak { display: grid; gap: .15rem; text-align: left; font-size: .85rem; justify-items: start; }
+    .leak .played { color: var(--loss-ink); } .leak .main { color: var(--win-ink); }
+    .mine-item small { color: var(--muted); }
     .seg button.on { background: var(--accent); border-color: var(--accent); color: #1c2530; font-weight: 600; }
     .primary { background: var(--accent); border-color: var(--accent); color: #1c2530; font-weight: 600; }
     .primary:hover:not(:disabled) { background: #f1d386; }
@@ -272,6 +342,30 @@ export class OpeningsComponent implements OnDestroy {
   family = signal<Family | null>(null);
   private colors = signal<Record<string, Side>>({});
   color = signal<Side>('w');
+
+  private stats = inject(StatsService);
+
+  /** Familles jouées dans les parties analysées (du dernier pseudo utilisé), les moins bien réussies d'abord. */
+  mine = computed(() => {
+    const all = this.stats.all();
+    const user = all[all.length - 1]?.user;
+    if (!user) return [];
+    const fams = new Map(this.book.families().map((f) => [f.name, f]));
+    const groups = new Map<string, { family: Family; color: Side; n: number; pts: number }>();
+    for (const s of all) {
+      const family = s.user === user ? fams.get(s.opening) : undefined;
+      if (!family) continue;
+      const key = `${s.color}|${family.name}`;
+      const g = groups.get(key) ?? { family, color: s.color, n: 0, pts: 0 };
+      g.n++;
+      g.pts += s.outcome === 'win' ? 1 : s.outcome === 'draw' ? 0.5 : 0;
+      groups.set(key, g);
+    }
+    return [...groups.entries()]
+      .map(([key, g]) => ({ key, family: g.family, color: g.color, n: g.n, score: Math.round((g.pts / g.n) * 100) }))
+      .sort((a, b) => b.n - a.n)
+      .slice(0, 6);
+  });
 
   filtered = computed(() => {
     const q = this.query().trim().toLowerCase();
@@ -350,8 +444,68 @@ export class OpeningsComponent implements OnDestroy {
     return f ? Object.keys(this.book.stats(this.statsKey(f))).length : 0;
   });
 
+  /** Demande venue d'un bilan : étudier une famille d'ouvertures avec une couleur. */
+  request = input<{ family: string; color: Side; n: number } | null>(null);
+  games = input<ChessComGame[]>([]);
+  username = input('');
+
+  /** Premiers coups réellement joués (Blancs) et réponses (Noirs), sur les parties chargées. */
+  repertoire = computed<Repertoire | null>(() => {
+    if (!this.username()) return null;
+    const rep = repertoireOf(this.games(), this.username());
+    return rep.white.length || rep.black.length ? rep : null;
+  });
+
+  /** Écarts répétés par rapport au livre, calculés sur les parties chargées (sans analyse), par petits lots. */
+  leaks = signal<OpeningLeak[]>([]);
+  private leakRun = 0;
+  private scanLeaks(games: ChessComGame[], user: string): void {
+    const run = ++this.leakRun;
+    const hits: ReturnType<typeof leakOf>[] = [];
+    let i = 0;
+    const step = () => {
+      if (run !== this.leakRun) return;
+      const end = Math.min(games.length, i + 15); // ≈ 15 parties par tranche : pas de saccade
+      for (; i < end; i++) hits.push(leakOf(games[i], user, this.book));
+      if (i < games.length) setTimeout(step, 0);
+      else this.leaks.set(groupLeaks(hits));
+    };
+    step();
+  }
+
+  /** Étudie la ligne principale à partir de la position où le joueur sort de la théorie. */
+  openLeak(l: OpeningLeak): void {
+    const f = this.book.families().find((x) => x.name === l.family);
+    const node = f ? this.book.nodeAt(f.name, [...l.path, l.mainUci]) : null;
+    if (!f || !node) return;
+    this.setColor(f, l.color);
+    this.clearTimer();
+    this.family.set(f);
+    this.color.set(l.color);
+    this.path.set([...l.path, l.mainUci, ...mainFrom(node)]);
+    this.idx.set(l.path.length);
+    this.view.set('study');
+  }
+
   constructor() {
     void this.book.load();
+    effect(() => {
+      const games = this.games();
+      const user = this.username();
+      const ready = this.book.families().length > 0;
+      untracked(() => (ready && user ? this.scanLeaks(games, user) : this.leaks.set([])));
+    });
+    effect(() => {
+      const r = this.request();
+      const fams = this.book.families();
+      if (!r || !fams.length) return;
+      const f = fams.find((x) => x.name === r.family);
+      if (!f) return;
+      untracked(() => {
+        this.setColor(f, r.color);
+        this.openStudy(f);
+      });
+    });
   }
 
   // ---------- navigation générale ----------
@@ -500,14 +654,14 @@ export class OpeningsComponent implements OnDestroy {
     this.setNode(child);
   }
 
-  onDrillMove({ from, to }: { from: string; to: string }): void {
+  onDrillMove({ from, to, promotion }: { from: string; to: string; promotion?: string }): void {
     const node = this.dNode();
     const f = this.family();
     if (!node || !f || this.dStatus() !== 'user') return;
     const fenBefore = this.dFen();
     let mv;
     try {
-      mv = new Chess(fenBefore).move({ from, to, promotion: 'q' });
+      mv = new Chess(fenBefore).move({ from, to, promotion: promotion ?? 'q' });
     } catch {
       return;
     }

@@ -12,11 +12,19 @@ npm start        # http://localhost:4200
 Si le postinstall ne trouve pas le build Stockfish, copie à la main un `*-single*.js` + son `.wasm`
 dans `src/assets/stockfish/` et crée `engine.json` : `{ "js": "nom-du-fichier.js" }`.
 
+## Tests
+
+`npm test` lance les tests unitaires de la logique d'échecs (classement des coups, précision, Elo estimé, import PGN,
+explications, phases et ouvertures) avec le testeur intégré de Node, sans navigateur ni moteur.
+
 ## Explorateur
 
 Une fois l'analyse terminée, joue un coup sur l'échiquier depuis n'importe quelle position : le mode exploration démarre.
 Chaque coup joué est évalué par Stockfish (évaluation, classement, meilleur coup). Tu peux naviguer dans la variante
 (◀ ▶ ou flèches du clavier) ; la barre d'évaluation à gauche du plateau suit la position explorée. « Reprendre » (ou Échap) revient à la position de la partie d'où tu es parti.
+
+Clavier (ordinateur) : ← → coups, Début / Fin, Espace lecture automatique, F retourner l'échiquier, B flèche du meilleur
+coup, T menace de l'adversaire, Échap reprendre la partie.
 
 ## Structure
 
@@ -57,6 +65,20 @@ src/app/features/
    (coup alternatif aussi bon accepté). En cas d'échec : explication (évaluation avant/après, réfutation de l'adversaire,
    matériel perdu, menace non parée), indice, nouvel essai ou solution commentée.
 5. Les parties analysées sont mises en cache dans `localStorage` (clé par pseudo et profondeurs).
+6. Problèmes ratés (solution affichée, passés ou trouvés après plusieurs essais) mémorisés par pseudo : « Revoir mes ratés »
+   les repropose en révision espacée : un raté revient tout de suite, un problème trouvé du premier coup revient 1 jour
+   puis 3 jours plus tard, et sort de la liste après trois réussites (le badge ne compte que ceux à revoir aujourd'hui).
+7. « Tes fautes typiques » : toutes les erreurs et gaffes déjà repérées sont classées (mat permis, mat manqué, pièce jouée
+   laissée en prise, autre pièce sans défense, autre) d'après la meilleure réponse adverse, en pourcentage ; toucher
+   une ligne lance une séance sur ces positions (12 au plus, les plus récentes).
+
+« Finales de tes parties » : la première position de finale (6 pièces ou moins hors rois et pions, à ton tour, sans
+retard de plus de 2 points de matériel) de chacune de tes 12 parties les plus récentes qui en ont une, rejouée contre
+Stockfish (profondeur 14). Objectif selon l'évaluation de départ : gagner si tu es nettement mieux (+1,5), sinon tenir la
+nulle ; verdict au mat, à la nulle, ou d'après l'évaluation après 25 coups. Indice (flèche du meilleur coup), résultat
+✓ / ✗ gardé pour chaque finale.
+
+« Problème du jour » : le puzzle quotidien de chess.com (`/pub/puzzle`), joué sur l'échiquier (réponses de l'adversaire automatiques, tout mat accepté).
 
 Les explications sont générées par règles (chess.js + variante principale du moteur), sans IA externe.
 
@@ -81,8 +103,37 @@ nommées en 149 familles, transformée en `src/assets/openings.json` par `script
   erreurs passées) ; tout coup du livre est accepté ; hors livre : coups attendus, réessayer ou montrer ; le moteur nuance les coups hors livre
   qui restent corrects. Points faibles mémorisés dans `localStorage`
 - Dans le bilan d'une partie : nom de l'ouverture reconnue et fin de la théorie
+- **Plans après l'ouverture** : pour 38 familles (et leurs variantes), structure de pions typique, tes plans de
+  milieu de jeu et ceux de l'adversaire ; dans l'étude d'une ouverture et sous le nom de l'ouverture dans le bilan
+- **Ton répertoire** : tes premiers coups avec les Blancs et tes réponses avec les Noirs (parties, score), sur tes parties chargées
+- **Tes sorties de théorie fréquentes** : sur tes parties chargées (sans analyse), les positions du livre où tu quittes
+  le plus souvent la ligne principale (coup joué, nombre de fois, score, coup de la théorie) ; un toucher ouvre l'étude à cette position
 
 Limites : la base donne noms et coups, pas de statistiques de popularité ni de plans expliqués.
+
+## Progrès (onglet « Progrès »)
+
+Chaque analyse terminée enregistre un résumé de la partie pour ton pseudo (`localStorage`, 2000 parties max ; les analyses complètes sont gardées en cache, jusqu'à 5000 parties) :
+précision, gaffes, résultat, cadence, ouverture (famille du livre ou en-tête ECOUrl de chess.com), précision par phase
+(ouverture = 10 premiers coups de chaque camp, finale = 6 pièces ou moins hors rois et pions, milieu de jeu sinon ;
+moyenne des précisions par coup, formule Lichess).
+- « Analyser N parties » : analyse rapide (profondeur 12) des parties chargées pas encore analysées (l'écran reste allumé
+  pendant la série, comme pendant la recherche d'exercices de l'Entraînement ; une estimation du temps restant s'affiche après quelques secondes)
+- Bilan des 7 derniers jours (parties, V/N/D, score comparé à la semaine d'avant) et courbe du classement chess.com par cadence, tirés des parties chargées (visible même sans analyse) : dernier
+  classement, évolution sur la période, glisser sur la courbe pour voir chaque partie ; score selon le niveau de
+  l'adversaire (plus fort, même niveau, moins fort à 100 points près)
+- Tuiles (précision moyenne et tendance sur les 10 dernières, gaffes par partie, score, niveau de jeu estimé sur les
+  10 dernières comparé à ton classement), courbe de précision partie
+  après partie (touche un point pour ouvrir la partie), phase la plus faible, tableaux par cadence et par ouverture
+- « Après la théorie » : évolution moyenne de tes chances dans les 5 coups qui suivent la sortie du livre, coup moyen
+  de sortie et part des parties où c'est toi qui en sors le premier
+- Précision selon le moment de la journée (matin, après-midi, soirée, nuit), avec ton meilleur créneau
+- Onglet « Paramètres » (⚙ sur téléphone) : apparence, échiquier, sons et vibrations, précision, pré-analyse des dernières parties, moteurs en parallèle,
+  place occupée sur le téléphone (avec « Vider le cache » des analyses, en deux touchers), notifications, et « Synchroniser avec un autre appareil » : « 📤 Envoyer mes données » partage un fichier JSON de
+  toutes les données de l'appli hors caches recalculables (feuille de partage du téléphone : Drive, mail, message…) ;
+  « 📥 Fusionner un fichier » le réunit avec les données de l'autre appareil sans rien écraser (parties analysées,
+  exercices ratés avec leur révision la plus avancée, finales réussies, série de jours, répétition des ouvertures ;
+  les réglages restent ceux de l'appareil). Aussi par copier-coller. Pas de serveur : rien ne quitte tes appareils
 
 ## Fidélité de l'analyse (précision, barre d'évaluation, Elo)
 
@@ -106,11 +157,85 @@ Constats après comparaison avec chess.com :
 
 - Pool de moteurs Stockfish en parallèle (Web Workers) : les positions d'une partie sont indépendantes, donc ~×3 sur un
   processeur 4 cœurs. Réglable dans « Moteurs en parallèle » (défaut : cœurs − 1, max 4). Chaque moteur occupe de la mémoire (build WASM + NNUE)
+- Analyse en MultiPV 1 (≈ 2× plus rapide que MultiPV 2) ; la meilleure alternative (`secondCp`, pour les « grands coups ») n'est cherchée
+  (`go searchmoves`, profondeur − 2) que là où le joueur a joué le coup du moteur
+- La partie est découpée en tronçons (deux par moteur), chacun parcouru à rebours sur le même moteur : la table de hachage remplie
+  par la position suivante accélère la recherche. Mesuré sur une partie de 64 positions, profondeur 16, 3 moteurs (Chromium) :
+  19,4 s → 10,3 s, avec un écart moyen à une analyse de référence (profondeur 22) identique (19,5 → 18,7 cp)
+- Aperçu immédiat : une passe rapide (profondeur 10) affiche le bilan en ≈ 2 s, puis l'analyse précise le remplace
+  (barre « analyse précise » discrète) ; on peut déjà naviguer et explorer pendant ce temps
+- L'exploration d'une variante passe devant les analyses en attente
 - Chaque recherche est plafonnée en temps (2,5 s ; 4 s à partir de la profondeur 14) pour éviter les positions pathologiques
-- Évaluations de chaque partie mises en cache dans `localStorage` (40 analyses max) : rouvrir une partie est instantané
+- Évaluations de chaque partie mises en cache dans IndexedDB (jusqu'à 5000 analyses, les moins récemment ouvertes
+  libérées au-delà ; l'ancien cache `localStorage` est repris automatiquement) : rouvrir une partie est instantané
+- Moteur préchauffé au lancement ; un moteur qui ne répond plus est remplacé automatiquement
+- Démarrage : sans zone.js (détection des changements par signaux) et écran de bilan chargé à la demande :
+  code initial 406 → 277 ko (118 → 80 ko compressés)
 - Entraînement : balayage et vérification en parallèle, cache par partie
+
+## Bilan d'une partie (écran de revue)
+
+- Aperçu en ≈ 2 s puis analyse précise ; commentaire sous l'échiquier : pourquoi un coup est une faute (réponse adverse,
+  matériel perdu, menace non parée), meilleur coup, **meilleure suite** du moteur rejouable pas à pas
+- « Réviser cette ouverture » : ouvre l'étude de la famille reconnue, avec ta couleur
+- Sortie de la théorie repérée (coup joué et suite principale du livre), aussi dans le résumé de la partie
+- Coups **théoriques** (livre d'ouvertures) marqués 📖 ; **moments clés** (tes 5 fautes les plus coûteuses) ; lecture
+  automatique (▷ ou barre d'espace) ; sons de coups (désactivables) ; choix de la pièce de **promotion**
+- **Pendules** et temps passé sur chaque coup (commentaires `[%clk]` des PGN chess.com) ; pièces prises et avance matérielle
+- Graphique du temps passé par coup (Blancs au-dessus, Noirs en dessous, fautes en couleur ; toucher pour y aller) et
+  résumé : temps moyen, plus longue réflexion, fautes jouées vite
+- « 🔈 Écouter le bilan » : précision, fautes et résumé lus à voix haute ; « 🗣 Commentaire vocal » lit le verdict et
+  l'explication de chaque coup où tu t'arrêtes (coups en toutes lettres : « cavalier prend e5, échec ») ; synthèse vocale
+  du téléphone (plugin `@capacitor-community/text-to-speech` sur Android)
+- « Copier le PGN annoté » : symboles (!!, !, ?!, ?, ??), `[%eval]` et meilleur coup en commentaire (importable sur Lichess)
+- « Analyser cette position » : 3 meilleures lignes (MultiPV 3, profondeur + 4), chacune rejouable
+- « ⚠ Que menace l'adversaire ? » : coup que jouerait l'adversaire s'il pouvait rejouer (flèche rouge), menace de mat
+  signalée ; « pas de menace sérieuse » si ce coup ne change presque rien
+- « Le moteur répond » : en exploration, Stockfish joue contre toi depuis n'importe quelle position, au niveau choisi
+  (Maximum, Fort ≈ 2000, Club ≈ 1500, Débutant ≈ 1000 : en dessous du maximum il choisit au hasard parmi ses coups
+  qui ne perdent pas plus d'une certaine marge, sans jamais rater un mat)
+- En exploration, un coup faible est expliqué comme dans la partie (réponse adverse, pièce perdue, mat)
+- Bouton retour d'Android : revient à l'onglet Parties depuis les autres onglets, puis à la liste
+  depuis un bilan ; « ‹ Plus récente / Plus ancienne › » passe d'une partie à l'autre
+- Résumé en clair de ta partie : phase réussie / difficile, **tournant** (ta faute la plus coûteuse, avec tes chances avant
+  et après), **occasion manquée** (gaffe adverse non punie) ; courbe d'évaluation annotée (fautes, grands coups, début du
+  milieu de jeu et de la finale),
+  qu'on parcourt en glissant le doigt
+- 🔥 Série de jours d'entraînement et exercices réussis du jour (problèmes, problème du jour, « retrouve un meilleur coup »)
+- Petit carillon et vibration au verdict des exercices (désactivables avec les sons) ; lecture automatique stoppée
+  quand l'appli passe en arrière-plan ; animations désactivées si le téléphone demande moins de mouvement
+- « ＋ Ajouter mes fautes à l'entraînement » : les erreurs et gaffes de la partie rejoignent « Revoir mes ratés »
+- « 🎯 Retrouve un meilleur coup » sur chacune de tes fautes : la position d'avant s'affiche, tu joues, le moteur juge
+  (solution masquée jusqu'à ce que tu la demandes), puis « Erreur suivante »
+- Glisser le doigt à gauche / à droite sur le commentaire : coup suivant / précédent
+- Ta précision comparée à ta moyenne (▲ / ▼, dès 3 autres parties analysées) et 🏆 quand c'est ton record
+- Bilan contre l'adversaire sur les parties chargées ; « ↗ Partager le bilan » (partage du téléphone ou presse-papiers)
+- « Copier la position » (FEN), liens vers la position sur Lichess et vers la partie sur chess.com
+
+## Apparence
+
+Bouton ☾ / ☀ / ◐ dans l'en-tête : thème sombre (par défaut), clair, ou selon le réglage du téléphone.
+Cinq thèmes d'échiquier et sons de coups dans les réglages du bilan.
+
+## Liste des parties
+
+- **chess.com ou Lichess** : choix du site au-dessus du pseudo (gardé pour les fois suivantes). Lichess : export PGN de
+  l'API publique (`/api/games/user/<pseudo>`, pendules comprises), découpé par mois comme les archives chess.com ; le nom
+  d'ouverture de Lichess alimente les statistiques par ouverture ; parties en variantes ignorées
+
+- Les 120 dernières parties sont gardées sur le téléphone : affichage instantané au lancement, puis actualisation ;
+  sans réseau, la liste enregistrée reste consultable (bandeau « Hors ligne » avec « Réessayer »)
+- Tirer la liste vers le bas (en haut de page) pour l'actualiser
+- Recherche par adversaire ou par ouverture, filtres par cadence, résultat, « À analyser » et couleur (♔ / ♚ ; le bilan
+  V/N/D suit la cadence et la couleur choisies)
+- Notification « Bilan prêt » (précision, résultat) si tu as quitté l'appli pendant une pré-analyse ; aussi à la fin
+  d'une analyse en série (Progrès) et d'une recherche d'exercices (Entraînement). La toucher ouvre la partie ou l'onglet.
+  Désactivable dans les Paramètres (plugin `@capacitor/local-notifications` sur Android)
+- Pré-analyse : les 3 dernières parties (jouées il y a moins de 48 h) sont analysées en arrière-plan après le chargement
+  (étiquette « Analyse… ») ; leur bilan s'ouvre ensuite instantanément et l'onglet Progrès les compte déjà.
+  Désactivable dans les Paramètres
+- Raccourcis en tête de liste : reprendre le dernier bilan ouvert, exercices ratés à revoir
 
 ## Pistes suivantes
 
-- choix de la pièce de promotion (dame automatique pour l'instant), ouvertures (livre), analyse en MultiPV 2–3
-- Cache IndexedDB des analyses, plus de mois d'archives, filtres par cadence
+- Synchronisation automatique (nécessiterait un serveur ou un compte en ligne)

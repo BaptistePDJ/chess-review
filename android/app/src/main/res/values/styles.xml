@@ -13,6 +13,10 @@
         <item name="windowActionBar">false</item>
         <item name="windowNoTitle">true</item>
         <item name="android:background">@null</item>
+        <!-- Barres système aux couleurs de l'appli (thème sombre) au lieu du bleu par défaut. -->
+        <item name="android:statusBarColor">#1c2530</item>
+        <item name="android:navigationBarColor">#1c2530</item>
+        <item name="android:windowLightStatusBar">false</item>
     </style>
 
 

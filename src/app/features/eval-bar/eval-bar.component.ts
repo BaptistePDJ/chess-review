@@ -7,7 +7,7 @@ import { Component, computed, input } from '@angular/core';
   template: `
     <div class="bar" [class.flip]="orientation() === 'black'" role="img" [attr.aria-label]="'Évaluation ' + label()">
       <div class="white" [style.height.%]="win()"></div>
-      <span class="lbl" [class.bottom]="atBottom()" [class.dark]="whiteLeads()">{{ label() }}</span>
+      <span class="lbl" [class.bottom]="atBottom()" [class.dark]="whiteLeads()">{{ short() }}</span>
     </div>
   `,
   styles: [`
@@ -28,6 +28,14 @@ export class EvalBarComponent {
   win = input.required<number>();
   label = input<string>('');
   orientation = input<'white' | 'black'>('white');
+
+  /** Libellé compact pour la barre étroite : « +2.41 » devient « 2.4 », « #3 » reste « #3 ». */
+  short = computed(() => {
+    const l = this.label();
+    const m = /^[+−-]?(\d+)\.(\d+)$/.exec(l);
+    if (!m) return l;
+    return +m[1] >= 10 ? m[1] : `${m[1]}.${m[2][0]}`;
+  });
 
   whiteLeads = computed(() => this.win() >= 50);
   /** Le texte se place à la base de la couleur qui mène. */

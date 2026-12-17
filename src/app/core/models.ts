@@ -14,6 +14,8 @@ export interface ChessComGame {
   rated: boolean;
   white: ChessComPlayer;
   black: ChessComPlayer;
+  /** Précisions calculées par chess.com, si la partie y a été analysée. */
+  accuracies?: { white: number; black: number };
 }
 
 /** Évaluation d'une position, toujours du point de vue des Blancs. */
@@ -24,9 +26,11 @@ export interface PositionEval {
   depth?: number; // profondeur atteinte par le moteur
   pv?: string[]; // variante principale (UCI), depuis cette position
   secondCp?: number | null; // 2e meilleure ligne (Blancs), si elle existe — sert à repérer les « coups uniques »
+  /** Toutes les lignes MultiPV (Blancs), si demandées. */
+  lines?: { cp: number; mate: number | null; pv: string[] }[];
 }
 
-export type MoveClass = 'brilliant' | 'great' | 'best' | 'excellent' | 'good' | 'inaccuracy' | 'mistake' | 'blunder';
+export type MoveClass = 'brilliant' | 'great' | 'best' | 'excellent' | 'good' | 'book' | 'inaccuracy' | 'mistake' | 'blunder';
 
 export type Side = 'w' | 'b';
 
@@ -82,6 +86,7 @@ export const MOVE_LABELS: Record<MoveClass, string> = {
   best: 'Meilleur',
   excellent: 'Excellent',
   good: 'Bon',
+  book: 'Théorique',
   inaccuracy: 'Imprécision',
   mistake: 'Erreur',
   blunder: 'Gaffe',
@@ -93,6 +98,7 @@ export const MOVE_LABELS_PLURAL: Record<MoveClass, string> = {
   best: 'meilleurs',
   excellent: 'excellents',
   good: 'bons',
+  book: 'théoriques',
   inaccuracy: 'imprécisions',
   mistake: 'erreurs',
   blunder: 'gaffes',
@@ -109,6 +115,9 @@ export function outcomeFor(game: ChessComGame, username: string): 'win' | 'draw'
 /** Un coup fautif d'une partie perdue, transformé en problème à résoudre. */
 export interface TrainingProblem {
   id: string;
+  /** Révision espacée (problèmes ratés) : boîte de Leitner et prochaine date de révision (ms). */
+  box?: number;
+  due?: number;
   gameUrl: string;
   gameEndTime: number;
   opponent: string;

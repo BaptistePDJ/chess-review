@@ -6,7 +6,8 @@
     "start": "ng serve",
     "build": "ng build",
     "android": "ng build && cap sync android",
-    "apk": "node scripts/build-apk.mjs"
+    "apk": "node scripts/build-apk.mjs",
+    "test": "node scripts/run-tests.mjs"
   },
   "private": true,
   "dependencies": {
@@ -14,8 +15,12 @@
     "@angular/compiler": "^19.0.0",
     "@angular/core": "^19.0.0",
     "@angular/platform-browser": "^19.0.0",
+    "@capacitor-community/text-to-speech": "^6.1.0",
     "@capacitor/android": "^7.6.11",
     "@capacitor/core": "^7.6.11",
+    "@capacitor/filesystem": "^7.1.9",
+    "@capacitor/local-notifications": "^7.0.7",
+    "@capacitor/share": "^7.0.4",
     "chess.js": "^1.0.0",
     "chessground": "^9.0.0",
     "rxjs": "~7.8.0",

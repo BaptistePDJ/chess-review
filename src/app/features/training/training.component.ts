@@ -1,10 +1,20 @@
-import { Component, OnDestroy, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { Component, HostListener, OnDestroy, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { keepAwake } from '../../core/wake-lock';
+import { PrefetchService } from '../../core/prefetch.service';
+import { ChessComService } from '../../core/chesscom.service';
+import { isDue, reschedule } from '../../core/srs';
+import { SoundService } from '../../core/sound.service';
+import { StreakService } from '../../core/streak.service';
 import { Chess, Square } from 'chess.js';
 import { explainAttempt, explainBest, pieceName } from '../../core/explain';
-import { MOVE_LABELS, MoveClass, TrainingProblem } from '../../core/models';
+import { ChessComGame, MOVE_LABELS, MoveClass, TrainingProblem } from '../../core/models';
 import { ReviewService } from '../../core/review.service';
 import { ScanProgress, TRAINING_PRESETS, TrainingPreset, TrainingService } from '../../core/training.service';
 import { BoardComponent } from '../board/board.component';
+import { DailyPuzzleComponent } from '../daily-puzzle/daily-puzzle.component';
+import { EndgamesComponent } from '../endgames/endgames.component';
+import { etaLabel } from '../../core/eta';
+import { NotifyService } from '../../core/notify.service';
 
 type Phase = 'idle' | 'scanning' | 'solving' | 'done';
 type Status = 'asking' | 'checking' | 'wrong' | 'right' | 'alt' | 'revealed';
@@ -31,10 +41,16 @@ function shuffle<T>(a: T[]): T[] {
 @Component({
   selector: 'app-training',
   standalone: true,
-  imports: [BoardComponent],
+  imports: [BoardComponent, DailyPuzzleComponent, EndgamesComponent],
   template: `
     @if (phase() === 'idle') {
       <div class="card intro">
+        @if (streakService.streak() || streakService.today()) {
+          <p class="streak" role="status">
+            🔥 <b>{{ streakService.streak() }}</b> jour{{ streakService.streak() > 1 ? 's' : '' }} d'affilée
+            · {{ streakService.today() }} exercice{{ streakService.today() > 1 ? 's' : '' }} réussi{{ streakService.today() > 1 ? 's' : '' }} aujourd'hui
+          </p>
+        }
         <h2>Travaille tes erreurs</h2>
         <p>
           On analyse tes dernières défaites, on repère tes erreurs et tes gaffes, puis tu retrouves le meilleur coup
@@ -51,6 +67,28 @@ function shuffle<T>(a: T[]): T[] {
           }
         </div>
         <button class="primary" (click)="startScan()">Analyser et s'entraîner</button>
+        @if (missed().length) {
+          <div class="review-box">
+            @if (dueMissed().length; as n) {
+              <span><strong>{{ n }}</strong> problème{{ n > 1 ? 's' : '' }} raté{{ n > 1 ? 's' : '' }} à revoir
+                @if (missed().length > n) { <small class="muted">· {{ missed().length - n }} programmé{{ missed().length - n > 1 ? 's' : '' }} plus tard</small> }</span>
+              <button (click)="reviewMissed()">Revoir mes ratés</button>
+            } @else {
+              <span>Rien à revoir aujourd'hui · {{ missed().length }} problème{{ missed().length > 1 ? 's' : '' }} programmé{{ missed().length > 1 ? 's' : '' }}
+                <small class="muted">(prochain {{ nextDue() }})</small></span>
+            }
+          </div>
+        }
+        @if (faults(); as f) {
+          <div class="faults">
+            <h3>Tes fautes typiques <small class="muted">(sur {{ f.total }} erreurs et gaffes repérées · touche une ligne pour t'y entraîner)</small></h3>
+            @for (k of f.kinds; track k.kind) {
+              <button class="fault" (click)="trainFaults(k.problems)" [attr.aria-label]="k.label + ', ' + k.pct + ' %, entraînement sur ces positions'">
+                <span>{{ k.label }}</span><span class="fbar"><i [style.width.%]="k.pct"></i></span><b>{{ k.pct }}&nbsp;%</b>
+              </button>
+            }
+          </div>
+        }
         <p class="muted">
           « Rapide » suffit pour s'entraîner et se fait en quelques minutes ; les niveaux supérieurs fiabilisent le meilleur
           coup au prix d'une analyse plus longue. Les parties déjà analysées sont gardées en cache : la fois suivante est
@@ -58,14 +96,17 @@ function shuffle<T>(a: T[]): T[] {
         </p>
         @if (error()) { <p class="error">{{ error() }}</p> }
       </div>
+      <app-daily-puzzle />
+      <app-endgames [games]="games()" [username]="username()" />
     } @else if (phase() === 'scanning') {
       <div class="card">
         @if (progress(); as p) {
           <p>Analyse de tes défaites : partie {{ p.game }} / {{ p.games }} · position {{ p.done }} / {{ p.total }}</p>
         } @else {
-          <p>Récupération des parties sur chess.com…</p>
+          <p>Récupération des parties sur {{ site() }}…</p>
         }
         <progress [value]="scanPercent()" max="100"></progress>
+        @if (scanEta(); as eta) { <p class="muted eta">{{ eta }}</p> }
         <p class="muted">{{ problems().length }} problème(s) trouvé(s) jusqu'ici.</p>
         <div class="actions">
           <button class="primary" (click)="stopAndStart()" [disabled]="!problems().length">Arrêter et commencer</button>
@@ -128,8 +169,12 @@ function shuffle<T>(a: T[]): T[] {
                 <button (click)="next()">Passer</button>
               } @else if (resolved()) {
                 <button class="primary" (click)="next()">{{ isLast() ? 'Terminer' : 'Suivant →' }}</button>
+                @if (lineText()) { <button (click)="playLine()" [disabled]="linePlaying()">▶ Voir la suite</button> }
               }
             </div>
+            @if (resolved() && lineText()) {
+              <p class="line"><span class="muted">Suite du moteur :</span> {{ lineText() }}</p>
+            }
           </div>
         </section>
       </div>
@@ -143,22 +188,35 @@ function shuffle<T>(a: T[]): T[] {
         </ul>
         <div class="actions">
           <button class="primary" (click)="restart()">Refaire la séance</button>
+          @if (dueMissed().length) { <button (click)="reviewMissed()">Revoir mes ratés ({{ dueMissed().length }})</button> }
           <button (click)="newScan()">Nouvelle analyse</button>
         </div>
       </div>
     }
   `,
   styles: [`
+    .faults { display: grid; gap: .35rem; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: .7rem .8rem; }
+    .faults h3 { margin: 0 0 .2rem; font-size: .95rem; } .faults h3 small { font-weight: 400; font-size: .75rem; }
+    .fault { width: 100%; text-align: left; background: none; border-color: transparent; padding: .25rem .3rem; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 6rem) 2.8rem; gap: .5rem; align-items: center; font-size: .82rem; }
+    .fault b { text-align: right; }
+    .fbar { height: .55rem; background: var(--panel-2); border-radius: 4px; overflow: hidden; }
+    .fbar i { display: block; height: 100%; background: var(--mistake, #e58f2a); border-radius: 4px; }
+    .streak { margin: 0 0 .4rem; font-size: .9rem; color: var(--muted); } .streak b { color: var(--accent-ink); font-size: 1.05rem; }
     :host { display: block; }
+    app-daily-puzzle { display: block; margin-top: 1rem; }
     .card { background: var(--panel); border-radius: 8px; padding: 1rem; display: grid; gap: .7rem; align-content: start; }
     .intro { max-width: 640px; }
     h2, h3 { margin: 0; font-family: var(--serif); font-weight: 600; }
     p, ul { margin: 0; }
     ul { padding-left: 1.2rem; display: grid; gap: .3rem; }
+    .review-box { display: flex; gap: .6rem; align-items: center; justify-content: space-between; flex-wrap: wrap;
+                  border: 1px dashed var(--line); border-radius: 8px; padding: .6rem .8rem; }
     .muted, .ctx { color: var(--muted); font-size: .9rem; }
+    .line { font-size: .88rem; } .line { font-family: ui-monospace, Menlo, Consolas, monospace; }
+    .line .muted { font-family: var(--sans); }
     .ok { color: var(--best); } .ko { color: var(--blunder); }
     .sub { font-weight: 600; margin-top: .3rem; }
-    .hint { color: var(--accent); }
+    .hint { color: var(--accent-ink); }
     .played { color: var(--muted); font-size: .9rem; }
     .error { color: var(--blunder); }
     .seg { display: flex; gap: .4rem; flex-wrap: wrap; }
@@ -176,6 +234,7 @@ function shuffle<T>(a: T[]): T[] {
 })
 export class TrainingComponent implements OnDestroy {
   username = input.required<string>();
+  games = input<ChessComGame[]>([]);
 
   private training = inject(TrainingService);
   private reviews = inject(ReviewService);
@@ -218,6 +277,8 @@ export class TrainingComponent implements OnDestroy {
     const p = this.progress();
     return p ? Math.round(((p.game - 1 + p.done / p.total) / p.games) * 100) : 0;
   });
+  private scanStart = 0;
+  scanEta = computed(() => etaLabel(this.scanStart, this.scanPercent() / 100));
   summary = computed(() => {
     const vals = Object.values(this.outcomes());
     return {
@@ -239,11 +300,30 @@ export class TrainingComponent implements OnDestroy {
     return dests;
   });
 
+  private sound = inject(SoundService);
+  streakService = inject(StreakService);
+  private prefetch = inject(PrefetchService);
+  private chesscom = inject(ChessComService);
+  site = () => this.chesscom.siteName();
+  private notify = inject(NotifyService);
+
   constructor() {
+    // Carillon / vibration selon le verdict.
+    effect(() => {
+      const st = this.status();
+      if (st === 'right' || st === 'alt') untracked(() => {
+        this.sound.feedback(true);
+        this.streakService.solved(`pb:${this.current()?.id ?? ''}`);
+      });
+      else if (st === 'wrong') untracked(() => this.sound.feedback(false));
+    });
     // Nouveau pseudo : on repart de zéro.
     effect(() => {
       this.username();
-      untracked(() => this.reset());
+      untracked(() => {
+        this.reset();
+        this.loadMissed();
+      });
     });
   }
 
@@ -278,9 +358,13 @@ export class TrainingComponent implements OnDestroy {
   // ---------- analyse ----------
   async startScan(): Promise<void> {
     this.reset();
+    this.prefetch.cancel(); // le moteur se consacre à la recherche d'exercices
     this.session = this.presets.find((p) => p.id === this.presetId()) ?? TRAINING_PRESETS[0];
     this.phase.set('scanning');
     const ctrl = (this.scanCtrl = new AbortController());
+    const release = await keepAwake();
+    void this.notify.askPermission();
+    this.scanStart = Date.now();
     try {
       await this.training.scan(
         this.username(),
@@ -295,6 +379,8 @@ export class TrainingComponent implements OnDestroy {
         this.phase.set('idle');
         return;
       }
+      const n = this.problems().length;
+      void this.notify.send('Exercices prêts', `${n} exercice${n > 1 ? 's' : ''} tiré${n > 1 ? 's' : ''} de tes défaites t'attend${n > 1 ? 'ent' : ''}.`, { tab: 'training' });
       this.startSolving();
     } catch (e) {
       if ((e as Error).name === 'AbortError') return; // arrêt volontaire, géré par les boutons
@@ -302,6 +388,7 @@ export class TrainingComponent implements OnDestroy {
       this.error.set(status === 404 ? 'Utilisateur introuvable.' : ((e as Error).message || "L'analyse a échoué."));
       this.phase.set('idle');
     } finally {
+      release();
       if (this.scanCtrl === ctrl) this.progress.set(null);
     }
   }
@@ -325,7 +412,62 @@ export class TrainingComponent implements OnDestroy {
     this.loadProblem(0);
   }
 
+  // ---------- suite du moteur ----------
+  linePlaying = signal(false);
+  private lineTimer?: ReturnType<typeof setInterval>;
+
+  /** Variante principale du moteur depuis la position du problème (meilleur coup puis suite). */
+  lineText = computed(() => {
+    const p = this.current();
+    const pv = p?.evalBefore.pv ?? [];
+    if (!p || pv.length < 2) return '';
+    const g = new Chess(p.fen);
+    const out: string[] = [];
+    const startPly = p.ply - 1;
+    for (const [k, u] of pv.slice(0, 8).entries()) {
+      try {
+        const mv = g.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] });
+        const ply = startPly + k + 1;
+        out.push(ply % 2 ? `${Math.ceil(ply / 2)}. ${mv.san}` : k === 0 ? `${ply / 2}... ${mv.san}` : mv.san);
+      } catch {
+        break;
+      }
+    }
+    return out.join(' ');
+  });
+
+  /** Rejoue la suite du moteur sur l'échiquier, un coup toutes les 0,9 s. */
+  playLine(): void {
+    const p = this.current();
+    const pv = p?.evalBefore.pv ?? [];
+    if (!p || !pv.length) return;
+    this.stopLine();
+    const g = new Chess(p.fen);
+    this.boardFen.set(p.fen);
+    this.lastMove.set(p.lastMove);
+    this.badge.set(null);
+    this.linePlaying.set(true);
+    let k = 0;
+    this.lineTimer = setInterval(() => {
+      const u = pv[k++];
+      if (!u || k > 8) return this.stopLine();
+      try {
+        const mv = g.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] });
+        this.boardFen.set(mv.after);
+        this.lastMove.set([mv.from, mv.to]);
+      } catch {
+        this.stopLine();
+      }
+    }, 900);
+  }
+
+  private stopLine(): void {
+    clearInterval(this.lineTimer);
+    this.linePlaying.set(false);
+  }
+
   private loadProblem(i: number): void {
+    this.stopLine();
     this.solveCtrl?.abort();
     this.solveCtrl = new AbortController();
     this.index.set(i);
@@ -349,12 +491,12 @@ export class TrainingComponent implements OnDestroy {
     this.resetBoard();
   }
 
-  async onMove({ from, to }: { from: string; to: string }): Promise<void> {
+  async onMove({ from, to, promotion }: { from: string; to: string; promotion?: string }): Promise<void> {
     const p = this.current();
     if (!p || this.status() !== 'asking') return;
     let mv;
     try {
-      mv = new Chess(p.fen).move({ from, to, promotion: 'q' });
+      mv = new Chess(p.fen).move({ from, to, promotion: promotion ?? 'q' });
     } catch {
       return;
     }
@@ -401,6 +543,78 @@ export class TrainingComponent implements OnDestroy {
     this.status.set(status);
     const outcome: Outcome = this.attempts() <= 1 ? 'first' : 'retry';
     this.outcomes.update((o) => ({ ...o, [this.index()]: outcome }));
+    this.remember(outcome);
+  }
+
+  // ---------- problèmes ratés (révision espacée simple) ----------
+  /** Problèmes ratés ou trouvés après plusieurs essais : ils reviennent jusqu'à être trouvés du premier coup. */
+  missed = signal<TrainingProblem[]>([]);
+
+  private missedKey(): string {
+    return `chess-review:training:missed:${this.username()}`;
+  }
+
+  /** Exercices ajoutés depuis un bilan de partie (même onglet : pas d'événement « storage »). */
+  @HostListener('window:chess-review-missed')
+  onMissedChanged(): void {
+    this.loadMissed();
+  }
+
+  private loadMissed(): void {
+    try {
+      this.missed.set(JSON.parse(localStorage.getItem(this.missedKey()) ?? '[]'));
+    } catch {
+      this.missed.set([]);
+    }
+  }
+
+  /** Ratés à revoir maintenant (révision espacée : les autres reviendront plus tard). */
+  dueMissed = computed(() => this.missed().filter((p) => isDue(p)));
+  /** Répartition des fautes repérées par type (à partir de 5), relue après chaque recherche et chaque révision. */
+  faults = computed(() => {
+    this.missed();
+    if (this.phase() !== 'idle' || !this.username()) return null;
+    const kinds = this.training.faultProfile(this.username());
+    const total = kinds.reduce((a, k) => a + k.n, 0);
+    return total >= 5 ? { total, kinds } : null;
+  });
+  nextDue = computed(() => {
+    const next = Math.min(...this.missed().map((p) => p.due ?? 0));
+    const days = Math.max(1, Math.round((next - Date.now()) / 86_400_000));
+    return days <= 1 ? 'demain' : `dans ${days} jours`;
+  });
+
+  private remember(outcome: Outcome): void {
+    const p = this.current();
+    if (!p) return;
+    const prev = this.missed().find((x) => x.id === p.id);
+    const rest = this.missed().filter((x) => x.id !== p.id);
+    // Problème nouveau trouvé du premier coup : rien à revoir. Sinon, replanifié (ou retiré une fois maîtrisé).
+    const next = !prev && outcome === 'first' ? null : reschedule(prev ?? p, outcome);
+    const list = next ? [...rest, next].slice(-60) : rest;
+    this.missed.set(list);
+    try {
+      localStorage.setItem(this.missedKey(), JSON.stringify(list));
+      window.dispatchEvent(new Event('chess-review-missed'));
+    } catch {
+      /* stockage plein : liste non persistée */
+    }
+  }
+
+  /** Séance sur un type de faute (au plus 12 positions, les plus récentes). */
+  trainFaults(list: TrainingProblem[]): void {
+    if (!list.length) return;
+    this.reset();
+    this.problems.set([...list].sort((a, b) => b.gameEndTime - a.gameEndTime).slice(0, 12));
+    this.startSolving();
+  }
+
+  reviewMissed(): void {
+    const list = this.dueMissed();
+    if (!list.length) return;
+    this.reset();
+    this.problems.set([...list]);
+    this.startSolving();
   }
 
   reveal(): void {
@@ -417,11 +631,15 @@ export class TrainingComponent implements OnDestroy {
     this.solution.set(explainBest(p));
     this.status.set('revealed');
     this.outcomes.update((o) => ({ ...o, [this.index()]: 'failed' }));
+    this.remember('failed');
   }
 
   next(): void {
     const i = this.index();
-    if (!this.outcomes()[i]) this.outcomes.update((o) => ({ ...o, [i]: 'failed' }));
+    if (!this.outcomes()[i]) {
+      this.outcomes.update((o) => ({ ...o, [i]: 'failed' }));
+      this.remember('failed');
+    }
     if (i + 1 >= this.problems().length) {
       this.solveCtrl?.abort();
       this.phase.set('done');
@@ -441,5 +659,6 @@ export class TrainingComponent implements OnDestroy {
   ngOnDestroy(): void {
     this.scanCtrl?.abort();
     this.solveCtrl?.abort();
+    this.stopLine();
   }
 }

@@ -1,5 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { Chess } from 'chess.js';
+import { FAULT_LABELS, FaultKind, faultKind } from './explain';
 import { ChessComService } from './chesscom.service';
 import { ChessComGame, PositionEval, Side, TrainingProblem } from './models';
 import { ReviewService, winPct } from './review.service';
@@ -79,13 +80,8 @@ export class TrainingService {
     const fens = [history[0].before, ...history.map((m) => m.after)];
 
     // 1. Balayage rapide de toutes les positions (en parallèle sur le pool de moteurs).
-    let done = 0;
-    const evals: PositionEval[] = await Promise.all(
-      fens.map(async (fen) => {
-        const ev = await this.reviews.evaluate(fen, preset.scan, signal, 1);
-        onProgress(++done, fens.length);
-        return ev;
-      }),
+    const evals: PositionEval[] = await this.reviews.evaluateLine(fens, preset.scan, signal, 1, (done) =>
+      onProgress(done, fens.length),
     );
 
     // 2. Candidats : erreurs et gaffes du joueur, hors positions déjà perdues.
@@ -134,6 +130,33 @@ export class TrainingService {
       }),
     );
     return built.filter((p): p is TrainingProblem => p !== null);
+  }
+
+  /**
+   * Fautes typiques du joueur : toutes ses erreurs et gaffes déjà repérées (analyses en cache, tous niveaux, et ratés
+   * ajoutés depuis les bilans), classées par type.
+   */
+  faultProfile(username: string): { kind: FaultKind; label: string; n: number; pct: number; problems: TrainingProblem[] }[] {
+    const seen = new Map<string, TrainingProblem>();
+    for (const preset of TRAINING_PRESETS) {
+      for (const list of Object.values(this.loadCache(username, preset))) for (const p of list) seen.set(p.id, p);
+    }
+    try {
+      for (const p of JSON.parse(localStorage.getItem(`chess-review:training:missed:${username}`) ?? '[]') as TrainingProblem[]) {
+        if (p.evalAfterPlayed) seen.set(p.id, p);
+      }
+    } catch {
+      /* liste illisible : ignorée */
+    }
+    const groups = new Map<FaultKind, TrainingProblem[]>();
+    for (const p of seen.values()) {
+      const k = faultKind(p);
+      groups.set(k, [...(groups.get(k) ?? []), p]);
+    }
+    const total = seen.size;
+    return [...groups.entries()]
+      .map(([kind, problems]) => ({ kind, label: FAULT_LABELS[kind], n: problems.length, pct: Math.round((problems.length / total) * 100), problems }))
+      .sort((a, b) => b.n - a.n);
   }
 
   // --- cache local (évite de ré-analyser les parties déjà traitées) ---

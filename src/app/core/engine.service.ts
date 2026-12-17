@@ -6,7 +6,12 @@ interface Job {
   depth: number;
   multiPv: number;
   movetime: number;
+  /** Coups autorisés (UCI `searchmoves`) : sert à évaluer la meilleure alternative à un coup. */
+  searchMoves?: string[];
+  /** File de travail : un moteur reprend de préférence les positions de la même file (table de hachage réutilisée). */
+  lane?: string;
   signal?: AbortSignal;
+  retries?: number;
   resolve: (e: PositionEval) => void;
   reject: (e: unknown) => void;
 }
@@ -15,6 +20,18 @@ interface Slot {
   worker?: Worker;
   busy: boolean;
   multiPv: number;
+  lastLane?: string;
+  /** Tâche en cours (pour la rejeter si le moteur plante). */
+  job?: Job;
+}
+
+/** Options d'une évaluation. */
+export interface EvalOptions {
+  multiPv?: number;
+  searchMoves?: string[];
+  lane?: string;
+  /** Passe devant les analyses en attente (exploration interactive). */
+  priority?: boolean;
 }
 
 const WORKERS_KEY = 'chess-review:workers';
@@ -56,10 +73,14 @@ export class EngineService {
    * Évalue une position. `multiPv` = 1 est plus rapide ; 2 fournit en plus la 2e meilleure ligne (`secondCp`).
    * Chaque recherche est bornée en temps pour éviter les positions pathologiques.
    */
-  evaluate(fen: string, depth: number, signal?: AbortSignal, multiPv = 2): Promise<PositionEval> {
+  evaluate(fen: string, depth: number, signal?: AbortSignal, multiPvOrOpts: number | EvalOptions = 2): Promise<PositionEval> {
     if (signal?.aborted) return Promise.reject(abortError());
+    const opts: EvalOptions = typeof multiPvOrOpts === 'number' ? { multiPv: multiPvOrOpts } : multiPvOrOpts;
     return new Promise<PositionEval>((resolve, reject) => {
-      const job: Job = { fen, depth, multiPv, movetime: depth >= 20 ? 15000 : depth >= 18 ? 10000 : depth >= 14 ? 5000 : 2500, signal, resolve, reject };
+      const job: Job = {
+        fen, depth, multiPv: opts.multiPv ?? 2, searchMoves: opts.searchMoves, lane: opts.lane,
+        movetime: depth >= 20 ? 15000 : depth >= 18 ? 10000 : depth >= 14 ? 5000 : 2500, signal, resolve, reject,
+      };
       signal?.addEventListener(
         'abort',
         () => {
@@ -71,21 +92,42 @@ export class EngineService {
         },
         { once: true },
       );
-      this.pending.push(job);
+      if (opts.priority) this.pending.unshift(job);
+      else this.pending.push(job);
       this.pump();
     });
+  }
+
+  /** Démarre un moteur à l'avance (chargement du WASM + NNUE) pour que la première analyse parte tout de suite. */
+  warmup(): void {
+    if (!this.slots.length) this.spawn();
   }
 
   // ---------- pool ----------
   private pump(): void {
     while (this.pending.length) {
-      const slot = this.slots.slice(0, this.maxWorkers()).find((s) => !s.busy);
-      if (!slot) {
+      const free = this.slots.slice(0, this.maxWorkers()).filter((s) => !s.busy && s.worker);
+      if (!free.length) {
         if (this.slots.length >= this.maxWorkers()) return;
         this.spawn();
         continue;
       }
-      this.run(slot, this.pending.shift()!);
+      // Affinité : un moteur libre reprend la file qu'il traitait (sa table de hachage contient déjà
+      // les positions voisines). Une tâche sans file (exploration, priorité) passe d'abord.
+      let slot = free[0];
+      let idx = 0;
+      if (this.pending[0].lane) {
+        for (const s of free) {
+          const i = this.pending.findIndex((j) => !!j.lane && j.lane === s.lastLane);
+          if (i >= 0) {
+            slot = s;
+            idx = i;
+            break;
+          }
+        }
+      }
+      const [job] = this.pending.splice(idx, 1);
+      this.run(slot, job);
     }
   }
 
@@ -104,18 +146,46 @@ export class EngineService {
       .then(async (js) => {
         const worker = new Worker(`assets/stockfish/${js}`);
         slot.worker = worker;
-        await this.sendAndWait(worker, 'uci', 'uciok');
-        worker.postMessage('setoption name MultiPV value 2');
-        await this.sendAndWait(worker, 'isready', 'readyok');
+        // Un moteur peut planter (mémoire insuffisante sur mobile) : on le retire du pool et on relance la tâche.
+        worker.addEventListener('error', () => this.crash(slot));
+        // Garde-fou : un moteur qui ne répond pas au démarrage est abandonné (sinon l'analyse attendrait indéfiniment).
+        await Promise.race([
+          (async () => {
+            await this.sendAndWait(worker, 'uci', 'uciok');
+            worker.postMessage('setoption name MultiPV value 2');
+            await this.sendAndWait(worker, 'isready', 'readyok');
+          })(),
+          new Promise<never>((_, reject) => setTimeout(() => reject(new Error('Le moteur ne démarre pas.')), 30000)),
+        ]);
         slot.busy = false;
         this.pump();
       })
       .catch((err) => {
-        this.slots.splice(this.slots.indexOf(slot), 1);
+        // (le moteur a pu être déjà retiré du pool par `crash`)
+        const i = this.slots.indexOf(slot);
+        if (i >= 0) this.slots.splice(i, 1);
         slot.worker?.terminate();
         this.enginePath = undefined;
         for (const job of this.pending.splice(0)) job.reject(err);
       });
+  }
+
+  private crash(slot: Slot): void {
+    const i = this.slots.indexOf(slot);
+    if (i < 0) return;
+    this.slots.splice(i, 1);
+    slot.worker?.terminate();
+    const job = slot.job;
+    slot.job = undefined;
+    // Pool réduit d'un moteur pour éviter de replanter ; la tâche repart sur un autre (ou un nouveau) moteur.
+    if (this.maxWorkers() > 1 && this.slots.length >= 1) this.maxWorkers.set(this.maxWorkers() - 1);
+    if (job?.signal?.aborted) job.reject(abortError());
+    else if (job) {
+      job.retries = (job.retries ?? 0) + 1;
+      if (job.retries > 2) job.reject(new Error('Le moteur a planté (mémoire insuffisante ?). Essaie avec moins de moteurs en parallèle.'));
+      else this.pending.unshift(job);
+    }
+    this.pump();
   }
 
   private sendAndWait(worker: Worker, cmd: string, token: string): Promise<void> {
@@ -134,6 +204,8 @@ export class EngineService {
   private run(slot: Slot, job: Job): void {
     const worker = slot.worker!;
     slot.busy = true;
+    slot.job = job;
+    if (job.lane) slot.lastLane = job.lane;
     if (job.multiPv !== slot.multiPv) {
       worker.postMessage(`setoption name MultiPV value ${job.multiPv}`);
       slot.multiPv = job.multiPv;
@@ -142,6 +214,13 @@ export class EngineService {
     const sign = job.fen.split(' ')[1] === 'w' ? 1 : -1;
     const lines = new Map<number, { cp: number; mate: number | null; pv: string[]; depth: number }>();
     let aborted = false;
+    // Garde-fou : sans « bestmove » bien après le temps imparti, le moteur est considéré comme bloqué et remplacé.
+    const watchdog = setTimeout(() => {
+      if (slot.job !== job) return;
+      worker.removeEventListener('message', onMsg);
+      job.signal?.removeEventListener('abort', onAbort);
+      this.crash(slot);
+    }, job.movetime + 15000);
 
     const onAbort = () => {
       aborted = true;
@@ -163,9 +242,11 @@ export class EngineService {
             : { cp: (v > 0 ? 10000 : -10000) * sign, mate: v * sign, pv, depth: reached },
         );
       } else if (line.startsWith('bestmove')) {
+        clearTimeout(watchdog);
         worker.removeEventListener('message', onMsg);
         job.signal?.removeEventListener('abort', onAbort);
         slot.busy = false;
+        slot.job = undefined;
         if (aborted) job.reject(abortError());
         else {
           const m = /^bestmove (\S+)/.exec(line);
@@ -177,15 +258,19 @@ export class EngineService {
             depth: first?.depth,
             pv: first?.pv ?? [],
             secondCp: lines.get(2)?.cp ?? null,
+            lines: job.multiPv > 2 ? [...lines.entries()].sort((x, y) => x[0] - y[0]).map(([, l]) => ({ cp: l.cp, mate: l.mate, pv: l.pv })) : undefined,
           });
         }
-        this.pump();
+        // Différé : laisse la file qui vient d'être servie soumettre sa position suivante,
+        // pour qu'elle retombe sur ce moteur (affinité) plutôt que sur une autre file en attente.
+        setTimeout(() => this.pump(), 0);
       }
     };
 
     worker.addEventListener('message', onMsg);
     job.signal?.addEventListener('abort', onAbort);
     worker.postMessage(`position fen ${job.fen}`);
-    worker.postMessage(`go depth ${job.depth} movetime ${job.movetime}`);
+    const only = job.searchMoves?.length ? ` searchmoves ${job.searchMoves.join(' ')}` : '';
+    worker.postMessage(`go depth ${job.depth} movetime ${job.movetime}${only}`);
   }
 }
