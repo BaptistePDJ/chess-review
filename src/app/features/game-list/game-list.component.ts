@@ -43,7 +43,7 @@ function openingOf(pgn: string): string {
     }
 
     @for (g of rows(); track g.game.url) {
-      @if (g.dayHeader) { <h4 class="day">{{ g.dayHeader }}</h4> }
+      @if (g.dayHeader) { <h2 class="day">{{ g.dayHeader }}</h2> }
       <button class="row" (click)="pick.emit(g.game)">
         <span class="result" [class]="g.outcome" [attr.title]="g.label">{{ g.symbol }}</span>
         <span class="who">
@@ -86,7 +86,7 @@ function openingOf(pgn: string): string {
     .row:active { transform: scale(.99); }
     .result { font-weight: 700; font-size: 1.1rem; text-align: center; border-radius: 6px; padding: .2rem 0; }
     .result.win { background: rgba(127, 176, 105, .15); } .result.loss { background: rgba(209, 69, 59, .15); } .result.draw { background: rgba(152, 166, 184, .12); }
-    .win { color: var(--best); } .loss { color: var(--blunder); } .draw { color: var(--muted); }
+    .win { color: var(--win-ink); } .loss { color: var(--loss-ink); } .draw { color: var(--muted); }
     .who { display: grid; min-width: 0; }
     .who strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .opening { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -96,9 +96,9 @@ function openingOf(pgn: string): string {
     .tag { font-size: .72rem; padding: .05rem .4rem; border-radius: 4px; background: rgba(233, 196, 106, .18); color: var(--accent-ink); }
     .tag.dim { background: var(--panel-2); color: var(--muted); }
     .more { justify-self: center; margin-top: .4rem; }
-    .chips .win.on { background: var(--best); border-color: var(--best); }
+    .chips .win.on { background: var(--best); border-color: var(--best); color: #11161d; }
     .chips .loss.on { background: var(--blunder); border-color: var(--blunder); color: #fff; }
-    .chips .draw.on { background: var(--good); border-color: var(--good); }
+    .chips .draw.on { background: var(--good); border-color: var(--good); color: #11161d; }
   `],
 })
 export class GameListComponent {
