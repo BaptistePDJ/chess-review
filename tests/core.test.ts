@@ -1,5 +1,6 @@
 import '@angular/compiler';
 import { groupLeaks } from '../src/app/core/opening-leaks';
+import { dueCount, isDue, reschedule } from '../src/app/core/srs';
 import { Injector } from '@angular/core';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -126,4 +127,20 @@ test('groupLeaks : regroupe les sorties identiques, garde celles vues 2 fois, le
   const hit = (played: string, pts: number) => ({ key: `k|${played}`, leak: leak(played), pts });
   const out = groupLeaks([hit('Bc4', 1), hit('Bc4', 0), hit('Bc4', 0.5), hit('d3', 0), hit('d3', 0), hit('h3', 1), null]);
   assert.deepEqual(out.map((l) => [l.played, l.n, l.score]), [['Bc4', 3, 50], ['d3', 2, 0]]);
+});
+
+test('révision espacée : raté → tout de suite, réussi → 1 j puis 3 j, puis maîtrisé', () => {
+  const now = 1_000_000_000_000;
+  const day = 86_400_000;
+  const failed = reschedule({ id: 'a' }, 'failed', now)!;
+  assert.equal(failed.box, 0);
+  assert.ok(isDue(failed, now));
+  const r1 = reschedule(failed, 'first', now)!;
+  assert.deepEqual([r1.box, r1.due], [1, now + day]);
+  assert.ok(!isDue(r1, now) && isDue(r1, now + day));
+  const r2 = reschedule(r1, 'first', now + day)!;
+  assert.deepEqual([r2.box, r2.due], [2, now + 4 * day]);
+  assert.equal(reschedule(r2, 'first', now + 4 * day), null);
+  assert.deepEqual(reschedule(r2, 'retry', now), { id: 'a', box: 0, due: now + day });
+  assert.equal(dueCount([failed, r1, {}], now), 2);
 });

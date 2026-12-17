@@ -115,6 +115,9 @@ export function outcomeFor(game: ChessComGame, username: string): 'win' | 'draw'
 /** Un coup fautif d'une partie perdue, transformé en problème à résoudre. */
 export interface TrainingProblem {
   id: string;
+  /** Révision espacée (problèmes ratés) : boîte de Leitner et prochaine date de révision (ms). */
+  box?: number;
+  due?: number;
   gameUrl: string;
   gameEndTime: number;
   opponent: string;

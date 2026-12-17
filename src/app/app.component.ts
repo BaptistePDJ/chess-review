@@ -2,6 +2,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Component, HostListener, computed, inject, signal } from '@angular/core';
 import { ChessComService } from './core/chesscom.service';
 import { PrefetchService } from './core/prefetch.service';
+import { Scheduled, dueCount } from './core/srs';
 import { EngineService } from './core/engine.service';
 import { BoardThemeService, UiThemeService } from './core/board-theme.service';
 import { ChessComGame, outcomeFor } from './core/models';
@@ -275,7 +276,7 @@ export class AppComponent {
     const u = this.username();
     if (!u) return 0;
     try {
-      return (JSON.parse(localStorage.getItem(`chess-review:training:missed:${u}`) ?? '[]') as unknown[]).length;
+      return dueCount(JSON.parse(localStorage.getItem(`chess-review:training:missed:${u}`) ?? '[]') as Scheduled[]);
     } catch {
       return 0;
     }
@@ -357,6 +358,10 @@ export class AppComponent {
 
   @HostListener('window:popstate')
   onPopState(): void {
+    if (this.skipPop) {
+      this.skipPop = false;
+      return;
+    }
     if (this.settingsOpen()) {
       this.settingsOpen.set(false);
       return;
@@ -389,11 +394,16 @@ export class AppComponent {
    * Changement d'onglet par l'utilisateur. Hors « Parties », une entrée d'historique : le bouton « retour » d'Android
    * ramène à la liste des parties au lieu de quitter l'appli.
    */
+  private skipPop = false;
   goTab(t: Tab): void {
     if (t === this.tab()) return;
     if (t === 'games') {
-      if (history.state?.tab) history.back();
-      else this.setTab('games');
+      // Affichage immédiat ; l'entrée d'historique de l'onglet est retirée sans autre effet.
+      if (history.state?.tab) {
+        this.skipPop = true;
+        history.back();
+      }
+      this.setTab('games');
       return;
     }
     if (!history.state?.tab) history.pushState({ ...(history.state ?? {}), tab: true }, '');

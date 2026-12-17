@@ -63,7 +63,8 @@ src/app/features/
    matériel perdu, menace non parée), indice, nouvel essai ou solution commentée.
 5. Les parties analysées sont mises en cache dans `localStorage` (clé par pseudo et profondeurs).
 6. Problèmes ratés (solution affichée, passés ou trouvés après plusieurs essais) mémorisés par pseudo : « Revoir mes ratés »
-   les repropose jusqu'à ce qu'ils soient trouvés du premier coup.
+   les repropose en révision espacée : un raté revient tout de suite, un problème trouvé du premier coup revient 1 jour
+   puis 3 jours plus tard, et sort de la liste après trois réussites (le badge ne compte que ceux à revoir aujourd'hui).
 
 « Problème du jour » : le puzzle quotidien de chess.com (`/pub/puzzle`), joué sur l'échiquier (réponses de l'adversaire automatiques, tout mat accepté).
 

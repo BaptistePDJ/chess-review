@@ -1,5 +1,6 @@
 import { Component, HostListener, OnDestroy, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { keepAwake } from '../../core/wake-lock';
+import { isDue, reschedule } from '../../core/srs';
 import { SoundService } from '../../core/sound.service';
 import { StreakService } from '../../core/streak.service';
 import { Chess, Square } from 'chess.js';
@@ -63,8 +64,14 @@ function shuffle<T>(a: T[]): T[] {
         <button class="primary" (click)="startScan()">Analyser et s'entraîner</button>
         @if (missed().length) {
           <div class="review-box">
-            <span><strong>{{ missed().length }}</strong> problème{{ missed().length > 1 ? 's' : '' }} raté{{ missed().length > 1 ? 's' : '' }} à revoir</span>
-            <button (click)="reviewMissed()">Revoir mes ratés</button>
+            @if (dueMissed().length; as n) {
+              <span><strong>{{ n }}</strong> problème{{ n > 1 ? 's' : '' }} raté{{ n > 1 ? 's' : '' }} à revoir
+                @if (missed().length > n) { <small class="muted">· {{ missed().length - n }} programmé{{ missed().length - n > 1 ? 's' : '' }} plus tard</small> }</span>
+              <button (click)="reviewMissed()">Revoir mes ratés</button>
+            } @else {
+              <span>Rien à revoir aujourd'hui · {{ missed().length }} problème{{ missed().length > 1 ? 's' : '' }} programmé{{ missed().length > 1 ? 's' : '' }}
+                <small class="muted">(prochain {{ nextDue() }})</small></span>
+            }
           </div>
         }
         <p class="muted">
@@ -164,7 +171,7 @@ function shuffle<T>(a: T[]): T[] {
         </ul>
         <div class="actions">
           <button class="primary" (click)="restart()">Refaire la séance</button>
-          @if (missed().length) { <button (click)="reviewMissed()">Revoir mes ratés ({{ missed().length }})</button> }
+          @if (dueMissed().length) { <button (click)="reviewMissed()">Revoir mes ratés ({{ dueMissed().length }})</button> }
           <button (click)="newScan()">Nouvelle analyse</button>
         </div>
       </div>
@@ -526,11 +533,22 @@ export class TrainingComponent implements OnDestroy {
     }
   }
 
+  /** Ratés à revoir maintenant (révision espacée : les autres reviendront plus tard). */
+  dueMissed = computed(() => this.missed().filter((p) => isDue(p)));
+  nextDue = computed(() => {
+    const next = Math.min(...this.missed().map((p) => p.due ?? 0));
+    const days = Math.max(1, Math.round((next - Date.now()) / 86_400_000));
+    return days <= 1 ? 'demain' : `dans ${days} jours`;
+  });
+
   private remember(outcome: Outcome): void {
     const p = this.current();
     if (!p) return;
+    const prev = this.missed().find((x) => x.id === p.id);
     const rest = this.missed().filter((x) => x.id !== p.id);
-    const list = outcome === 'first' ? rest : [...rest, p].slice(-60);
+    // Problème nouveau trouvé du premier coup : rien à revoir. Sinon, replanifié (ou retiré une fois maîtrisé).
+    const next = !prev && outcome === 'first' ? null : reschedule(prev ?? p, outcome);
+    const list = next ? [...rest, next].slice(-60) : rest;
     this.missed.set(list);
     try {
       localStorage.setItem(this.missedKey(), JSON.stringify(list));
@@ -541,7 +559,7 @@ export class TrainingComponent implements OnDestroy {
   }
 
   reviewMissed(): void {
-    const list = this.missed();
+    const list = this.dueMissed();
     if (!list.length) return;
     this.reset();
     this.problems.set([...list]);
