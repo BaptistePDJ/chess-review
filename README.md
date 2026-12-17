@@ -167,6 +167,7 @@ Constats après comparaison avec chess.com :
 - « ⚠ Que menace l'adversaire ? » : coup que jouerait l'adversaire s'il pouvait rejouer (flèche rouge), menace de mat
   signalée ; « pas de menace sérieuse » si ce coup ne change presque rien
 - « Le moteur répond » : en exploration, Stockfish joue contre toi depuis n'importe quelle position
+- En exploration, un coup faible est expliqué comme dans la partie (réponse adverse, pièce perdue, mat)
 - Bouton retour d'Android : ferme les Réglages, revient à l'onglet Parties depuis les autres onglets, puis à la liste
   depuis un bilan ; « ‹ Plus récente / Plus ancienne › » passe d'une partie à l'autre
 - Résumé en clair de ta partie : phase réussie / difficile, **tournant** (ta faute la plus coûteuse, avec tes chances avant

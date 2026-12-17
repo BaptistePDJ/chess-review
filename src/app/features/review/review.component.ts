@@ -142,6 +142,9 @@ function formatEval(e: PositionEval | null | undefined): string {
                     <span class="muted">Analyse en cours…</span>
                   }
                 </div>
+                @if (!retryState()) {
+                  @for (l of exploreLines(); track $index) { <p class="coach-line">{{ l }}</p> }
+                }
               } @else {
                 <span class="muted">Position d'origine de la variante</span>
               }
@@ -527,6 +530,20 @@ export class ReviewComponent implements OnDestroy {
   exploredCurrent = computed<ExploredMove | null>(() => {
     const ex = this.explore();
     return ex && ex.index > 0 ? ex.moves[ex.index - 1] : null;
+  });
+  /** Pourquoi un coup joué en exploration est une faute (réponse adverse, matériel perdu…). */
+  exploreLines = computed<string[]>(() => {
+    const ex = this.explore();
+    const m = this.exploredCurrent();
+    if (!ex || !m || !m.cls || !this.badClasses.includes(m.cls)) return [];
+    const before = ex.evals[ex.index - 1];
+    const after = ex.evals[ex.index];
+    if (!before || !after) return [];
+    try {
+      return explainAttempt({ fen: m.fenBefore, color: m.color, attemptUci: m.uci, evalBefore: before, evalAfter: after });
+    } catch {
+      return [];
+    }
   });
   lastMove = computed<[string, string] | null>(() => {
     const m = this.explore() ? this.exploredCurrent() : this.current();

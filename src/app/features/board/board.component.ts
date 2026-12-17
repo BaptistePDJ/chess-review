@@ -143,6 +143,13 @@ export class BoardComponent implements AfterViewInit, OnDestroy {
       draggable: { enabled: true, showGhost: true },
       movable: { ...config.movable, events: { after: (from, to) => this.afterMove(from, to) } },
     });
+    // chessground mémorise la position de l'échiquier et ne la recalcule qu'au défilement ou au redimensionnement :
+    // si un élément au-dessus apparaît (nom de l'ouverture, bandeau…), un toucher viserait la mauvaise case.
+    // On l'oublie juste avant chaque appui (phase de capture, avant le gestionnaire de chessground).
+    const el = this.host().nativeElement;
+    const forget = () => this.cg?.state.dom.bounds.clear();
+    el.addEventListener('mousedown', forget, { capture: true, passive: true });
+    el.addEventListener('touchstart', forget, { capture: true, passive: true });
   }
 
   private afterMove(from: string, to: string): void {
