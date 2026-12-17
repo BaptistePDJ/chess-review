@@ -77,9 +77,11 @@ function shuffle<T>(a: T[]): T[] {
         }
         @if (faults(); as f) {
           <div class="faults">
-            <h3>Tes fautes typiques <small class="muted">(sur {{ f.total }} erreurs et gaffes repérées)</small></h3>
+            <h3>Tes fautes typiques <small class="muted">(sur {{ f.total }} erreurs et gaffes repérées · touche une ligne pour t'y entraîner)</small></h3>
             @for (k of f.kinds; track k.kind) {
-              <div class="fault"><span>{{ k.label }}</span><span class="fbar"><i [style.width.%]="k.pct"></i></span><b>{{ k.pct }}&nbsp;%</b></div>
+              <button class="fault" (click)="trainFaults(k.problems)" [attr.aria-label]="k.label + ', ' + k.pct + ' %, entraînement sur ces positions'">
+                <span>{{ k.label }}</span><span class="fbar"><i [style.width.%]="k.pct"></i></span><b>{{ k.pct }}&nbsp;%</b>
+              </button>
             }
           </div>
         }
@@ -189,7 +191,7 @@ function shuffle<T>(a: T[]): T[] {
   styles: [`
     .faults { display: grid; gap: .35rem; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: .7rem .8rem; }
     .faults h3 { margin: 0 0 .2rem; font-size: .95rem; } .faults h3 small { font-weight: 400; font-size: .75rem; }
-    .fault { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 6rem) 2.8rem; gap: .5rem; align-items: center; font-size: .82rem; }
+    .fault { width: 100%; text-align: left; background: none; border-color: transparent; padding: .25rem .3rem; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 6rem) 2.8rem; gap: .5rem; align-items: center; font-size: .82rem; }
     .fault b { text-align: right; }
     .fbar { height: .55rem; background: var(--panel-2); border-radius: 4px; overflow: hidden; }
     .fbar i { display: block; height: 100%; background: var(--mistake, #e58f2a); border-radius: 4px; }
@@ -581,6 +583,14 @@ export class TrainingComponent implements OnDestroy {
     } catch {
       /* stockage plein : liste non persistée */
     }
+  }
+
+  /** Séance sur un type de faute (au plus 12 positions, les plus récentes). */
+  trainFaults(list: TrainingProblem[]): void {
+    if (!list.length) return;
+    this.reset();
+    this.problems.set([...list].sort((a, b) => b.gameEndTime - a.gameEndTime).slice(0, 12));
+    this.startSolving();
   }
 
   reviewMissed(): void {

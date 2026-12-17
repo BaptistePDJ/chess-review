@@ -136,7 +136,7 @@ export class TrainingService {
    * Fautes typiques du joueur : toutes ses erreurs et gaffes déjà repérées (analyses en cache, tous niveaux, et ratés
    * ajoutés depuis les bilans), classées par type.
    */
-  faultProfile(username: string): { kind: FaultKind; label: string; n: number; pct: number }[] {
+  faultProfile(username: string): { kind: FaultKind; label: string; n: number; pct: number; problems: TrainingProblem[] }[] {
     const seen = new Map<string, TrainingProblem>();
     for (const preset of TRAINING_PRESETS) {
       for (const list of Object.values(this.loadCache(username, preset))) for (const p of list) seen.set(p.id, p);
@@ -148,14 +148,14 @@ export class TrainingService {
     } catch {
       /* liste illisible : ignorée */
     }
-    const counts = new Map<FaultKind, number>();
+    const groups = new Map<FaultKind, TrainingProblem[]>();
     for (const p of seen.values()) {
       const k = faultKind(p);
-      counts.set(k, (counts.get(k) ?? 0) + 1);
+      groups.set(k, [...(groups.get(k) ?? []), p]);
     }
     const total = seen.size;
-    return [...counts.entries()]
-      .map(([kind, n]) => ({ kind, label: FAULT_LABELS[kind], n, pct: Math.round((n / total) * 100) }))
+    return [...groups.entries()]
+      .map(([kind, problems]) => ({ kind, label: FAULT_LABELS[kind], n: problems.length, pct: Math.round((problems.length / total) * 100), problems }))
       .sort((a, b) => b.n - a.n);
   }
 
