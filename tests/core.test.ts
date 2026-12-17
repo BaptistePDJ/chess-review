@@ -2,6 +2,7 @@ import '@angular/compiler';
 import { groupLeaks, repertoireOf } from '../src/app/core/opening-leaks';
 import { dueCount, isDue, reschedule } from '../src/app/core/srs';
 import { etaLabel } from '../src/app/core/eta';
+import { mergeInto } from '../src/app/core/sync-merge';
 import { lichessGamesFromPgn, monthWindows } from '../src/app/core/lichess';
 import { balanceOf, findEndgames, goalFor, materialOf, verdict } from '../src/app/core/endgames';
 import { PLAN_FAMILIES, planFor } from '../src/app/core/opening-plans';
@@ -279,4 +280,34 @@ test('Lichess : export PGN converti au format de l’appli', () => {
   assert.equal(openingFromPgn(blitz.pgn), 'Italian Game');
   assert.ok(blitz.rated);
   assert.equal(monthWindows(Date.UTC(2026, 10, 20), Date.UTC(2026, 11, 17)).length, 2);
+});
+
+test('synchronisation : fusion sans perte entre deux appareils', () => {
+  const store = new Map<string, string>([
+    ['chess-review:stats:v1', JSON.stringify([{ id: 'a', user: 'me', date: 1, depth: 12 }, { id: 'b', user: 'me', date: 2, depth: 16 }])],
+    ['chess-review:training:missed:me', JSON.stringify([{ id: 'p1', box: 1, due: 10 }])],
+    ['chess-review:streak', JSON.stringify({ '2026-12-16': 2 })],
+    ['chess-review:endgames', JSON.stringify({ x: false })],
+    ['chess-review:depth', '16'],
+  ]);
+  const s = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) };
+  const changed = mergeInto(s, {
+    'chess-review:stats:v1': JSON.stringify([{ id: 'a', user: 'me', date: 1, depth: 16 }, { id: 'c', user: 'me', date: 3, depth: 12 }]),
+    'chess-review:training:missed:me': JSON.stringify([{ id: 'p1', box: 2, due: 20 }, { id: 'p2' }]),
+    'chess-review:streak': JSON.stringify({ '2026-12-16': 1, '2026-12-17': 3 }),
+    'chess-review:endgames': JSON.stringify({ x: true, y: false }),
+    'chess-review:depth': '12',
+    'chess-review:evals:v3:16:u': '[]',
+    'chess-review:board-theme': 'green',
+  });
+  assert.equal(changed, 5);
+  const stats = JSON.parse(store.get('chess-review:stats:v1')!);
+  assert.deepEqual(stats.map((x: { id: string; depth: number }) => `${x.id}${x.depth}`), ['a16', 'b16', 'c12']);
+  assert.deepEqual(JSON.parse(store.get('chess-review:training:missed:me')!).map((p: { id: string; box?: number }) => `${p.id}${p.box ?? ''}`), ['p12', 'p2']);
+  assert.deepEqual(JSON.parse(store.get('chess-review:streak')!), { '2026-12-16': 2, '2026-12-17': 3 });
+  assert.deepEqual(JSON.parse(store.get('chess-review:endgames')!), { x: true, y: false });
+  assert.equal(store.get('chess-review:depth'), '16', 'réglage local gardé');
+  assert.equal(store.get('chess-review:board-theme'), 'green', 'réglage absent : repris');
+  assert.equal(store.has('chess-review:evals:v3:16:u'), false);
+  assert.equal(mergeInto(s, { 'chess-review:streak': JSON.stringify({ '2026-12-16': 1 }) }), 0, 'deuxième fusion : rien de neuf');
 });

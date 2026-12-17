@@ -1,28 +1,36 @@
 import { Component, signal } from '@angular/core';
+import { Capacitor } from '@capacitor/core';
+import { SKIP, mergeInto } from '../../core/sync-merge';
 
 const PREFIX = 'chess-review:';
-/** Caches recalculables (analyses, listes de parties) : inutile de les sauvegarder. */
-const SKIP = [/^chess-review:evals:/, /^chess-review:games:/];
 
-/** Sauvegarde / restauration des données locales (statistiques, entraînement, ouvertures, réglages). */
+/**
+ * Synchronisation entre appareils (sans serveur) et sauvegarde : on envoie un fichier depuis un appareil (Drive, mail,
+ * message…), on le fusionne sur l'autre. La fusion réunit les données des deux côtés au lieu d'en écraser un.
+ */
 @Component({
   selector: 'app-backup',
   standalone: true,
   template: `
     <details class="card">
-      <summary>Sauvegarder ou transférer mes données</summary>
-      <p class="hint">Tes statistiques, tes ratés d'entraînement, tes ouvertures et tes réglages sont stockés sur ce téléphone.
-        Sauvegarde-les pour les retrouver après une réinstallation ou sur un autre appareil.</p>
+      <summary>Synchroniser avec un autre appareil</summary>
+      <p class="hint">Tes statistiques, tes exercices ratés, tes finales, ta série et tes ouvertures sont stockés sur cet appareil.
+        <b>1.</b> Envoie-les (Drive, mail, message à toi-même…). <b>2.</b> Sur l'autre appareil, ouvre Réglages puis
+        « Fusionner un fichier » : les deux appareils gardent tout, rien n'est écrasé. Fais-le dans les deux sens pour
+        qu'ils soient identiques. Le fichier sert aussi de sauvegarde avant une réinstallation.</p>
       <div class="row">
-        <button (click)="export()">{{ exported() ? '✓ Sauvegarde copiée' : 'Copier la sauvegarde' }}</button>
-        <button (click)="download()">Télécharger (.json)</button>
+        <button class="primary" (click)="send()">📤 Envoyer mes données</button>
+        <label class="file">📥 Fusionner un fichier<input type="file" accept=".json,application/json,text/plain" (change)="onFile($event)" /></label>
       </div>
-      <label class="hint" for="restore">Restaurer : colle une sauvegarde ci-dessous ou choisis un fichier.</label>
-      <textarea id="restore" rows="3" placeholder='{"app":"chess-review",…}' (input)="text.set($any($event.target).value)"></textarea>
-      <div class="row">
-        <button (click)="restore(text())" [disabled]="!text().trim()">Restaurer</button>
-        <label class="file">Choisir un fichier<input type="file" accept=".json,application/json,text/plain" (change)="onFile($event)" /></label>
-      </div>
+      <details class="more">
+        <summary>Sans fichier (copier-coller)</summary>
+        <div class="row">
+          <button (click)="export()">{{ exported() ? '✓ Copié' : 'Copier mes données' }}</button>
+        </div>
+        <label class="hint" for="restore">Colle ici les données copiées sur l'autre appareil :</label>
+        <textarea id="restore" rows="3" placeholder='{"app":"chess-review",…}' (input)="text.set($any($event.target).value)"></textarea>
+        <div class="row"><button (click)="merge(text())" [disabled]="!text().trim()">Fusionner</button></div>
+      </details>
       @if (message()) { <p class="msg" [class.err]="failed()" role="status">{{ message() }}</p> }
     </details>
   `,
@@ -36,6 +44,8 @@ const SKIP = [/^chess-review:evals:/, /^chess-review:games:/];
     .file { display: inline-flex; align-items: center; padding: .5rem .9rem; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); cursor: pointer; }
     .file input { display: none; }
     .msg { margin: 0; color: var(--best); } .msg.err { color: var(--blunder); }
+    .primary { background: var(--accent); border-color: var(--accent); color: #1c2530; font-weight: 600; }
+    .more { display: grid; gap: .5rem; } .more summary { font-weight: 400; color: var(--muted); font-size: .85rem; }
   `],
 })
 export class BackupComponent {
@@ -70,37 +80,62 @@ export class BackupComponent {
     setTimeout(() => this.exported.set(false), 2500);
   }
 
-  download(): void {
-    const blob = new Blob([this.snapshot()], { type: 'application/json' });
+  /** Fichier de données partagé par la feuille de partage du téléphone (ou téléchargé dans un navigateur). */
+  async send(): Promise<void> {
+    const json = this.snapshot();
+    const name = `bilan-de-partie-${new Date().toISOString().slice(0, 10)}.json`;
+    try {
+      if (Capacitor.isNativePlatform()) {
+        const { Filesystem, Directory, Encoding } = await import('@capacitor/filesystem');
+        const { Share } = await import('@capacitor/share');
+        const file = await Filesystem.writeFile({ path: name, data: json, directory: Directory.Cache, encoding: Encoding.UTF8 });
+        await Share.share({ title: 'Mes données Bilan de partie', files: [file.uri], dialogTitle: 'Envoyer mes données' });
+        return this.say('Fichier prêt : sur l’autre appareil, choisis « Fusionner un fichier ».');
+      }
+      const f = new File([json], name, { type: 'application/json' });
+      if (navigator.canShare?.({ files: [f] })) {
+        await navigator.share({ files: [f], title: 'Mes données Bilan de partie' });
+        return;
+      }
+    } catch (e) {
+      if ((e as Error).name === 'AbortError' || /cancel/i.test((e as Error).message ?? '')) return;
+    }
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = `bilan-de-partie-${new Date().toISOString().slice(0, 10)}.json`;
+    a.href = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
+    a.download = name;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    this.say('Fichier téléchargé : sur l’autre appareil, choisis « Fusionner un fichier ».');
   }
 
   async onFile(e: Event): Promise<void> {
-    const f = (e.target as HTMLInputElement).files?.[0];
-    if (f) this.restore(await f.text());
+    const input = e.target as HTMLInputElement;
+    const f = input.files?.[0];
+    if (f) this.merge(await f.text());
+    input.value = '';
   }
 
-  restore(raw: string): void {
+  /** Fusionne des données venues d'un autre appareil avec celles de cet appareil, puis recharge l'appli. */
+  merge(raw: string): void {
     let parsed: { app?: string; data?: Record<string, unknown> };
     try {
       parsed = JSON.parse(raw);
     } catch {
       return this.say('Ce texte n’est pas une sauvegarde valide.', true);
     }
-    const entries = Object.entries(parsed?.data ?? {}).filter(([k, v]) => k.startsWith(PREFIX) && typeof v === 'string') as [string, string][];
-    if (parsed?.app !== 'chess-review' || !entries.length) return this.say('Aucune donnée de l’appli dans cette sauvegarde.', true);
-    if (!confirm(`Restaurer ${entries.length} éléments ? Les données actuelles de mêmes types seront remplacées.`)) return;
+    const data = Object.fromEntries(
+      Object.entries(parsed?.data ?? {}).filter(([k, v]) => k.startsWith(PREFIX) && typeof v === 'string'),
+    ) as Record<string, string>;
+    if (parsed?.app !== 'chess-review' || !Object.keys(data).length) return this.say('Aucune donnée de l’appli dans ce fichier.', true);
+    let changed: number;
     try {
-      for (const [k, v] of entries) localStorage.setItem(k, v);
+      changed = mergeInto(localStorage, data);
     } catch {
-      return this.say('Stockage plein : restauration incomplète.', true);
+      return this.say('Stockage plein : fusion incomplète.', true);
     }
-    this.say('Données restaurées. Rechargement…');
-    setTimeout(() => location.reload(), 600);
+    if (!changed) return this.say('Déjà à jour : rien de nouveau dans ce fichier.');
+    this.say(`Données fusionnées (${changed} élément${changed > 1 ? 's' : ''} mis à jour). Rechargement…`);
+    setTimeout(() => location.reload(), 900);
   }
 
   private say(msg: string, err = false): void {

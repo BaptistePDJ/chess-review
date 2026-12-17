@@ -129,8 +129,11 @@ moyenne des précisions par coup, formule Lichess).
   de sortie et part des parties où c'est toi qui en sors le premier
 - Précision selon le moment de la journée (matin, après-midi, soirée, nuit), avec ton meilleur créneau
 - ⚙ Réglages (en-tête) : apparence, échiquier, sons et vibrations, précision, pré-analyse des dernières parties, moteurs en parallèle,
-  place occupée sur le téléphone (avec « Vider le cache » des analyses, en deux touchers), et « Sauvegarder ou transférer mes données » : copie (ou télécharge) un JSON de toutes les données de l'appli hors caches
-  recalculables (statistiques, ratés, répétition des ouvertures, réglages), et le restaure depuis un collage ou un fichier
+  place occupée sur le téléphone (avec « Vider le cache » des analyses, en deux touchers), notifications, et « Synchroniser avec un autre appareil » : « 📤 Envoyer mes données » partage un fichier JSON de
+  toutes les données de l'appli hors caches recalculables (feuille de partage du téléphone : Drive, mail, message…) ;
+  « 📥 Fusionner un fichier » le réunit avec les données de l'autre appareil sans rien écraser (parties analysées,
+  exercices ratés avec leur révision la plus avancée, finales réussies, série de jours, répétition des ouvertures ;
+  les réglages restent ceux de l'appareil). Aussi par copier-coller. Pas de serveur : rien ne quitte tes appareils
 
 ## Fidélité de l'analyse (précision, barre d'évaluation, Elo)
 
@@ -235,4 +238,4 @@ Cinq thèmes d'échiquier et sons de coups dans les réglages du bilan.
 
 ## Pistes suivantes
 
-- Synchronisation de la sauvegarde entre plusieurs appareils
+- Synchronisation automatique (nécessiterait un serveur ou un compte en ligne)
