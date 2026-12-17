@@ -218,4 +218,5 @@ Cinq thèmes d'échiquier et sons de coups dans les réglages du bilan.
 ## Pistes suivantes
 
 - Cache IndexedDB des analyses (au-delà de 100 parties)
-- Statistiques par ouverture plus fines (positions où tu sors de la théorie)
+- Notifications Android quand une partie récente est pré-analysée
+- Synchronisation de la sauvegarde entre plusieurs appareils
