@@ -15,7 +15,7 @@ const PREFIX = 'chess-review:';
     <details class="card">
       <summary>Synchroniser avec un autre appareil</summary>
       <p class="hint">Tes statistiques, tes exercices ratés, tes finales, ta série et tes ouvertures sont stockés sur cet appareil.
-        <b>1.</b> Envoie-les (Drive, mail, message à toi-même…). <b>2.</b> Sur l'autre appareil, ouvre Réglages puis
+        <b>1.</b> Envoie-les (Drive, mail, message à toi-même…). <b>2.</b> Sur l'autre appareil, ouvre Paramètres puis
         « Fusionner un fichier » : les deux appareils gardent tout, rien n'est écrasé. Fais-le dans les deux sens pour
         qu'ils soient identiques. Le fichier sert aussi de sauvegarde avant une réinstallation.</p>
       <div class="row">

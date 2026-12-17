@@ -1,17 +1,12 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { ChessComGame, outcomeFor } from './models';
 import { NotifyService } from './notify.service';
+import { SettingsService } from './settings.service';
 import { OpeningBookService } from './opening-book.service';
 import { ReviewService } from './review.service';
 import { StatsService } from './stats.service';
 
 const KEY = 'chess-review:prefetch';
-const DEPTH_KEY = 'chess-review:depth';
-
-function readDepth(): number {
-  const d = parseInt(globalThis.localStorage?.getItem(DEPTH_KEY) ?? '', 10);
-  return [12, 14, 16, 18, 20].includes(d) ? d : 16;
-}
 
 const MAX_GAMES = 3;
 
@@ -27,6 +22,7 @@ export class PrefetchService {
   private stats = inject(StatsService);
   private book = inject(OpeningBookService);
   private notify = inject(NotifyService);
+  private settings = inject(SettingsService);
   private ctrl?: AbortController;
   private timer?: ReturnType<typeof setTimeout>;
   private gen = 0;
@@ -52,7 +48,7 @@ export class PrefetchService {
     const gen = ++this.gen;
     await this.reviews.cacheReady();
     if (gen !== this.gen) return; // annulée ou replanifiée entre-temps
-    const depth = readDepth();
+    const depth = this.settings.depth();
     const since = Date.now() - 48 * 3600_000;
     const todo = games
       .slice(0, 10)

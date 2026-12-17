@@ -196,7 +196,7 @@ const mean = (a: number[]) => (a.length ? a.reduce((s, x) => s + x, 0) / a.lengt
         <button class="small danger" (click)="reset()">Effacer ces statistiques</button>
       </details>
     }
-    <p class="hint">Pour sauvegarder ou transférer tes statistiques : ⚙ Réglages, en haut de l'écran.</p>
+    <p class="hint">Pour sauvegarder ou transférer tes statistiques : onglet Paramètres (⚙).</p>
   `,
   styles: [`
     .best-t { font-style: normal; font-size: .72rem; color: var(--best); margin-left: .3rem; }

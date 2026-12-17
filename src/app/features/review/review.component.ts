@@ -4,6 +4,7 @@ import {
   ChessComGame, ExploredMove, ExploreState, GameReview, MOVE_LABELS, MOVE_LABELS_PLURAL, MoveClass, PositionEval, ReviewedMove, TrainingProblem,
 } from '../../core/models';
 import { EngineService } from '../../core/engine.service';
+import { SettingsService } from '../../core/settings.service';
 import { SoundService } from '../../core/sound.service';
 import { SpeechService } from '../../core/speech';
 import { StreakService } from '../../core/streak.service';
@@ -18,17 +19,11 @@ import { OpeningPlanComponent } from '../openings/opening-plan.component';
 import { EvalBarComponent } from '../eval-bar/eval-bar.component';
 import { EvalGraphComponent } from '../eval-graph/eval-graph.component';
 
-const DEPTH_KEY = 'chess-review:depth';
 const QUICK_DEPTH = 10;
 const ENGINE_LEVEL_KEY = 'chess-review:engine-level';
 function readEngineLevel(): number {
   const n = parseInt(globalThis.localStorage?.getItem(ENGINE_LEVEL_KEY) ?? '', 10);
   return n >= 0 && n <= 3 ? n : 0;
-}
-
-function readDepth(): number {
-  const d = parseInt(globalThis.localStorage?.getItem(DEPTH_KEY) ?? '', 10);
-  return [12, 14, 16, 18, 20].includes(d) ? d : 16;
 }
 
 const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
@@ -331,20 +326,7 @@ function formatEval(e: PositionEval | null | undefined): string {
         }
 
         <div class="options">
-          <label>Précision
-            <select [value]="depth()" (change)="setDepth(+$any($event.target).value)">
-              <option value="12">Rapide (12)</option>
-              <option value="14">Équilibrée (14)</option>
-              <option value="16">Précise (16) — par défaut</option>
-              <option value="18">Très précise (18) — proche de chess.com</option>
-              <option value="20">Maximale (20) — lent</option>
-            </select>
-          </label>
-          <label>Moteurs en parallèle
-            <select [value]="engine.maxWorkers()" (change)="engine.setMaxWorkers(+$any($event.target).value)">
-              @for (n of workerChoices; track n) { <option [value]="n" [selected]="n === engine.maxWorkers()">{{ n }}</option> }
-            </select>
-          </label>
+          <span class="hint">Analyse : profondeur {{ depth() }} <small>(à régler dans Paramètres)</small></span>
           <label>Échiquier
             <select [value]="boardTheme.theme()" (change)="boardTheme.set($any($event.target).value)">
               @for (t of boardThemes; track t.id) { <option [value]="t.id" [selected]="t.id === boardTheme.theme()">{{ t.label }}</option> }
@@ -495,6 +477,7 @@ export class ReviewComponent implements OnDestroy {
 
   private reviews = inject(ReviewService);
   private settings = inject(SettingsService);
+  readonly engine = inject(EngineService);
   private book = inject(OpeningBookService);
   private el = inject<ElementRef<HTMLElement>>(ElementRef);
   private ctrl?: AbortController;
@@ -513,22 +496,14 @@ export class ReviewComponent implements OnDestroy {
   readonly boardTheme = inject(BoardThemeService);
   readonly boardThemes = BOARD_THEMES;
   private stats = inject(StatsService);
-  depth = signal(readDepth());
+  /** Profondeur de l'analyse en cours, reprise du réglage de l'onglet Paramètres à chaque lancement. */
+  depth = signal(this.settings.depth());
   autoplay = signal(false);
   /** Stockfish répond automatiquement aux coups joués en exploration. */
   vsEngine = signal(false);
   /** Analyse complète en cours derrière l'aperçu rapide. */
   refining = signal<{ done: number; total: number } | null>(null);
   private autoTimer?: ReturnType<typeof setInterval>;
-
-  setDepth(d: number): void {
-    this.depth.set(d);
-    try {
-      localStorage.setItem(DEPTH_KEY, String(d));
-    } catch {
-      /* stockage indisponible */
-    }
-  }
 
   toggleAutoplay(): void {
     if (this.autoplay()) return this.stopAutoplay();
@@ -1401,6 +1376,7 @@ export class ReviewComponent implements OnDestroy {
   }
 
   async run(): Promise<void> {
+    this.depth.set(this.settings.depth());
     this.stopAutoplay();
     this.ctrl?.abort();
     this.stopExplore();
@@ -1461,7 +1437,6 @@ export class ReviewComponent implements OnDestroy {
       }
     }
   }
-
 
   /** Coups joués dans la théorie (jusqu'à la dernière position nommée du livre) : classés « Théorique ». */
   private markBook(r: GameReview): GameReview {

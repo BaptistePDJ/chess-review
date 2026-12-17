@@ -16,7 +16,7 @@ import { SettingsComponent } from './features/settings/settings.component';
 import { WhatsNewComponent } from './features/whats-new/whats-new.component';
 import { TrainingComponent } from './features/training/training.component';
 
-type Tab = 'games' | 'training' | 'openings' | 'progress';
+type Tab = 'games' | 'training' | 'openings' | 'progress' | 'settings';
 
 @Component({
   selector: 'app-root',
@@ -29,14 +29,10 @@ type Tab = 'games' | 'training' | 'openings' | 'progress';
         {{ pull() >= pullThreshold ? 'Relâche pour actualiser' : 'Tire pour actualiser' }}
       </div>
     }
-    @if (settingsOpen()) {
-      @defer { <app-settings (close)="closeSettings()" /> }
-    }
     <main [class.reviewing]="!!selected()">
       <header class="top">
         <h1><span class="logo" aria-hidden="true">♞&#xFE0E;</span>Bilan de partie
-          <button class="ui-toggle" (click)="ui.cycle()" [title]="uiLabel()" [attr.aria-label]="uiLabel()">{{ uiIcon() }}</button>
-          <button class="ui-toggle" (click)="openSettings()" title="Réglages" aria-label="Réglages">⚙︎</button></h1>
+          <button class="ui-toggle" (click)="ui.cycle()" [title]="uiLabel()" [attr.aria-label]="uiLabel()">{{ uiIcon() }}</button></h1>
         <div class="find">
         <div class="src" role="group" aria-label="Site de tes parties">
           <button [class.on]="chesscom.source() === 'chesscom'" [attr.aria-pressed]="chesscom.source() === 'chesscom'" (click)="setSource('chesscom')">chess.com</button>
@@ -62,6 +58,7 @@ type Tab = 'games' | 'training' | 'openings' | 'progress';
         <button [class.on]="tab() === 'training'" (click)="goTab('training')">Entraînement@if (missedCount()) {<span class="badge-n" [attr.aria-label]="missedCount() + ' exercices à revoir'">{{ missedCount() }}</span>}</button>
         <button [class.on]="tab() === 'openings'" (click)="goTab('openings')">Ouvertures</button>
         <button [class.on]="tab() === 'progress'" (click)="goTab('progress')">Progrès</button>
+        <button class="set" [class.on]="tab() === 'settings'" (click)="goTab('settings')" aria-label="Paramètres"><span class="lbl">Paramètres</span><span class="ico" aria-hidden="true">⚙︎</span></button>
       </nav>
 
       <div [hidden]="tab() !== 'games'" class="pane">
@@ -155,9 +152,11 @@ type Tab = 'games' | 'training' | 'openings' | 'progress';
         </div>
       }
 
-      <div [hidden]="tab() !== 'settings'" class="pane">
-        <app-settings />
-      </div>
+      @if (tab() === 'settings') {
+        <div class="pane">
+          @defer { <app-settings /> }
+        </div>
+      }
     </main>
   `,
   styles: [`
@@ -193,6 +192,7 @@ type Tab = 'games' | 'training' | 'openings' | 'progress';
     input { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: .5rem .7rem; min-width: 14rem; }
     .tabs { display: flex; gap: .25rem; background: var(--panel); border-radius: 10px; padding: .25rem; justify-self: start; }
     .tabs button { background: transparent; border-color: transparent; border-radius: 8px; }
+    .tabs .set .ico { display: none; }
     .tabs button.on { background: var(--accent); border-color: var(--accent); color: #1c2530; font-weight: 600; }
     .pane { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
     .pane[hidden] { display: none; }
@@ -220,6 +220,10 @@ type Tab = 'games' | 'training' | 'openings' | 'progress';
       .logo { width: 1.8rem; height: 1.8rem; font-size: 1.2rem; border-radius: 8px; }
       .tabs button { flex: 1 1 auto; min-width: 0; padding: .5rem .2rem; font-size: .88rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .reviewing .top .search { display: none; }
+      /* Cinq onglets sur un téléphone : Paramètres en icône */
+      .tabs button.set { flex: none; padding: .5rem .7rem; }
+      .tabs .set .lbl { display: none; }
+      .tabs .set .ico { display: inline; }
     }
     @media (max-width: 360px) {
       .tabs button { font-size: .78rem; padding: .5rem .1rem; }
@@ -249,7 +253,6 @@ export class AppComponent {
   /** Applique le thème d'échiquier mémorisé dès le lancement. */
   private boardTheme = inject(BoardThemeService);
   ui = inject(UiThemeService);
-  settingsOpen = signal(false);
   uiIcon = computed(() => ({ auto: '◐', light: '☀︎', dark: '☾' })[this.ui.mode()]);
   uiLabel = computed(() => `Apparence : ${({ auto: 'selon le téléphone', light: 'claire', dark: 'sombre' })[this.ui.mode()]} (toucher pour changer)`);
 
@@ -380,26 +383,10 @@ export class AppComponent {
     else this.closeReview();
   }
 
-  /** Réglages : une entrée d'historique, pour que le bouton « retour » d'Android ferme le panneau. */
-  openSettings(): void {
-    if (this.settingsOpen()) return;
-    history.pushState({ ...(history.state ?? {}), settings: true }, '');
-    this.settingsOpen.set(true);
-  }
-
-  closeSettings(): void {
-    if (history.state?.settings) history.back();
-    else this.settingsOpen.set(false);
-  }
-
   @HostListener('window:popstate')
   onPopState(): void {
     if (this.skipPop) {
       this.skipPop = false;
-      return;
-    }
-    if (this.settingsOpen()) {
-      this.settingsOpen.set(false);
       return;
     }
     // Retour depuis un autre onglet : on revient aux parties (le bilan éventuellement ouvert reste affiché).
@@ -534,7 +521,7 @@ export class AppComponent {
 
   @HostListener('document:touchstart', ['$event'])
   onTouchStart(e: TouchEvent): void {
-    const ok = this.tab() === 'games' && !this.selected() && !this.settingsOpen() && !!this.username() && !this.loading()
+    const ok = this.tab() === 'games' && !this.selected() && !!this.username() && !this.loading()
       && window.scrollY <= 0 && e.touches.length === 1;
     this.pullStart = ok ? e.touches[0].clientY : null;
   }

@@ -128,7 +128,7 @@ moyenne des précisions par coup, formule Lichess).
 - « Après la théorie » : évolution moyenne de tes chances dans les 5 coups qui suivent la sortie du livre, coup moyen
   de sortie et part des parties où c'est toi qui en sors le premier
 - Précision selon le moment de la journée (matin, après-midi, soirée, nuit), avec ton meilleur créneau
-- ⚙ Réglages (en-tête) : apparence, échiquier, sons et vibrations, précision, pré-analyse des dernières parties, moteurs en parallèle,
+- Onglet « Paramètres » (⚙ sur téléphone) : apparence, échiquier, sons et vibrations, précision, pré-analyse des dernières parties, moteurs en parallèle,
   place occupée sur le téléphone (avec « Vider le cache » des analyses, en deux touchers), notifications, et « Synchroniser avec un autre appareil » : « 📤 Envoyer mes données » partage un fichier JSON de
   toutes les données de l'appli hors caches recalculables (feuille de partage du téléphone : Drive, mail, message…) ;
   « 📥 Fusionner un fichier » le réunit avec les données de l'autre appareil sans rien écraser (parties analysées,
@@ -195,7 +195,7 @@ Constats après comparaison avec chess.com :
   (Maximum, Fort ≈ 2000, Club ≈ 1500, Débutant ≈ 1000 : en dessous du maximum il choisit au hasard parmi ses coups
   qui ne perdent pas plus d'une certaine marge, sans jamais rater un mat)
 - En exploration, un coup faible est expliqué comme dans la partie (réponse adverse, pièce perdue, mat)
-- Bouton retour d'Android : ferme les Réglages, revient à l'onglet Parties depuis les autres onglets, puis à la liste
+- Bouton retour d'Android : revient à l'onglet Parties depuis les autres onglets, puis à la liste
   depuis un bilan ; « ‹ Plus récente / Plus ancienne › » passe d'une partie à l'autre
 - Résumé en clair de ta partie : phase réussie / difficile, **tournant** (ta faute la plus coûteuse, avec tes chances avant
   et après), **occasion manquée** (gaffe adverse non punie) ; courbe d'évaluation annotée (fautes, grands coups, début du
@@ -230,10 +230,10 @@ Cinq thèmes d'échiquier et sons de coups dans les réglages du bilan.
   V/N/D suit la cadence et la couleur choisies)
 - Notification « Bilan prêt » (précision, résultat) si tu as quitté l'appli pendant une pré-analyse ; aussi à la fin
   d'une analyse en série (Progrès) et d'une recherche d'exercices (Entraînement). La toucher ouvre la partie ou l'onglet.
-  Désactivable dans les Réglages (plugin `@capacitor/local-notifications` sur Android)
+  Désactivable dans les Paramètres (plugin `@capacitor/local-notifications` sur Android)
 - Pré-analyse : les 3 dernières parties (jouées il y a moins de 48 h) sont analysées en arrière-plan après le chargement
   (étiquette « Analyse… ») ; leur bilan s'ouvre ensuite instantanément et l'onglet Progrès les compte déjà.
-  Désactivable dans les Réglages
+  Désactivable dans les Paramètres
 - Raccourcis en tête de liste : reprendre le dernier bilan ouvert, exercices ratés à revoir
 
 ## Pistes suivantes
