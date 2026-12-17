@@ -222,6 +222,18 @@ function formatEval(e: PositionEval | null | undefined): string {
 
         @if (review(); as r) {
           <app-eval-graph [label]="graphLabel()" [points]="graph()" [current]="ply()" [marks]="graphMarks()" [phases]="phaseBounds()" (select)="goUser($event)" />
+          @if (timeUse(); as tu) {
+            <div class="time-use">
+              <svg viewBox="0 0 100 24" preserveAspectRatio="none" role="img" (click)="pickTime($event)"
+                   [attr.aria-label]="'Temps passé sur chaque coup ; ' + tu.summary">
+                <line x1="0" x2="100" y1="12" y2="12" class="mid" />
+                @for (bar of tu.bars; track bar.ply) {
+                  <rect [attr.x]="bar.x" [attr.width]="bar.w" [attr.y]="bar.y" [attr.height]="bar.h" [attr.class]="bar.cls" [class.cur]="bar.ply === ply()" />
+                }
+              </svg>
+              <p class="tu-sum">⏱ {{ tu.summary }}</p>
+            </div>
+          }
         }
       </section>
 
@@ -354,6 +366,13 @@ function formatEval(e: PositionEval | null | undefined): string {
   styles: [`
     .study { background: none; border: none; padding: 0 .3rem; min-height: 0; color: var(--accent-ink); text-decoration: underline; font-size: .8rem; cursor: pointer; }
     .book-exit { color: var(--book); }
+    .time-use { margin-top: .4rem; }
+    .time-use svg { display: block; width: 100%; height: 44px; background: var(--panel); border-radius: 6px; cursor: pointer; }
+    .time-use .mid { stroke: var(--line); stroke-width: 1; vector-effect: non-scaling-stroke; }
+    .time-use rect.tw { fill: var(--chalk); opacity: .5; } .time-use rect.tb { fill: var(--muted); opacity: .8; }
+    .time-use rect.inaccuracy { fill: var(--inaccuracy); } .time-use rect.mistake { fill: var(--mistake); } .time-use rect.blunder { fill: var(--blunder); }
+    .time-use rect.cur { fill: var(--accent); opacity: 1; stroke: var(--accent); stroke-width: 2; vector-effect: non-scaling-stroke; }
+    .tu-sum { margin: .25rem 0 0; font-size: .78rem; color: var(--muted); }
     .lvl { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: .2rem .3rem; font-size: .8rem; max-width: 9.5rem; }
     .threat { margin: .3rem 0 0; font-size: .85rem; color: var(--loss-ink); animation: fade-up 200ms ease-out; }
     .threat.none { color: var(--muted); }
@@ -1094,6 +1113,52 @@ export class ReviewComponent implements OnDestroy {
     const left = this.fmtClock(list[i]);
     return `Joué en ${t < 10 ? t.toFixed(1) : Math.round(t)} s (reste ${left})`;
   });
+
+  /**
+   * Temps passé sur chaque coup (barres : Blancs au-dessus, Noirs en dessous ; fautes en couleur) et résumé pour
+   * le joueur : temps moyen, plus longue réflexion, et fautes jouées vite.
+   */
+  timeUse = computed(() => {
+    const list = this.clockList();
+    const r = this.review();
+    if (!list || !r || list.length < 10) return null;
+    const [base, inc] = (this.game().time_control ?? '').split('+').map((x) => parseInt(x, 10));
+    const spent = list.map((left, i) => {
+      const before = i >= 2 ? list[i - 2] : base;
+      const t = before - left + (inc || 0);
+      return Number.isFinite(t) && t >= 0 ? t : 0;
+    });
+    const max = Math.max(1, ...spent);
+    const n = spent.length;
+    const bars = spent.map((t, i) => {
+      const m = r.moves[i];
+      const h = Math.max(0.4, (t / max) * 11.5);
+      return {
+        ply: i + 1, x: (i / n) * 100 + 0.08, w: Math.max(0.2, 100 / n - 0.16), h,
+        y: m.color === 'w' ? 12 - h : 12,
+        cls: this.badClasses.includes(m.cls) ? m.cls : m.color === 'w' ? 'tw' : 'tb',
+      };
+    });
+    const me = this.isPlayer() ? this.userColor() : null;
+    const mine = r.moves.map((m, i) => ({ m, i, t: spent[i] })).filter((x) => !me || x.m.color === me);
+    const avg = mine.reduce((a, x) => a + x.t, 0) / Math.max(1, mine.length);
+    const longest = mine.reduce((a, x) => (x.t > a.t ? x : a), mine[0]);
+    const fmt = (t: number) => (t < 10 ? `${t.toFixed(1)} s` : t < 120 ? `${Math.round(t)} s` : `${Math.floor(t / 60)} min ${String(Math.round(t % 60)).padStart(2, '0')}`);
+    const quickFaults = mine.filter((x) => (x.m.cls === 'mistake' || x.m.cls === 'blunder') && x.t < Math.max(3, avg / 2)).length;
+    const who = me ? 'Ton temps' : 'Temps';
+    const parts = [`${who} moyen : ${fmt(avg)} par coup`];
+    if (longest) parts.push(`plus longue réflexion : ${fmt(longest.t)} sur ${this.moveNumber(longest.i + 1)} ${longest.m.san}`);
+    if (me && quickFaults) parts.push(`${quickFaults} faute${quickFaults > 1 ? 's' : ''} jouée${quickFaults > 1 ? 's' : ''} vite`);
+    return { bars, summary: parts.join(' · ') };
+  });
+
+  pickTime(e: MouseEvent): void {
+    const svg = e.currentTarget as SVGSVGElement;
+    const box = svg.getBoundingClientRect();
+    const n = this.timeUse()?.bars.length ?? 0;
+    if (!box.width || !n) return;
+    this.goUser(Math.min(n, Math.max(1, Math.floor(((e.clientX - box.left) / box.width) * n) + 1)));
+  }
 
   /** Pastille d'évaluation du dernier coup affiché (partie ou variante). */
   badge = computed<{ square: string; cls: MoveClass } | null>(() => {
