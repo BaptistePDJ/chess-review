@@ -20,7 +20,7 @@ type Tab = 'games' | 'training' | 'openings' | 'progress';
   template: `
     <main [class.reviewing]="!!selected()">
       <header class="top">
-        <h1>Bilan de partie</h1>
+        <h1><span class="logo" aria-hidden="true">♞&#xFE0E;</span>Bilan de partie</h1>
         <div class="search">
           <input #u placeholder="Pseudo chess.com" [value]="username()" (keydown.enter)="search(u.value)" aria-label="Pseudo chess.com"
                  autocapitalize="none" autocomplete="off" spellcheck="false" enterkeyhint="search" />
@@ -29,7 +29,6 @@ type Tab = 'games' | 'training' | 'openings' | 'progress';
       </header>
 
       @if (error()) { <p class="error">{{ error() }}</p> }
-      @if (loading()) { <p class="muted">Chargement des parties…</p> }
 
       <nav class="tabs" aria-label="Sections">
         <button [class.on]="tab() === 'games'" (click)="setTab('games')">Parties</button>
@@ -45,8 +44,19 @@ type Tab = 'games' | 'training' | 'openings' | 'progress';
             <app-game-list [games]="games()" [username]="username()" [version]="listVersion()"
                            [canLoadMore]="monthsLoaded() < archiveTotal()" [loadingMore]="loadingMore()"
                            (pick)="openGame($event)" (more)="loadMore()" />
-          } @else if (!loading()) {
-            <p class="muted">Entre un pseudo chess.com pour lister ses dernières parties, ou importe un PGN, puis choisis une partie à analyser.</p>
+          } @else if (loading()) {
+            <div class="skeleton" aria-hidden="true">@for (i of [1, 2, 3, 4, 5]; track i) { <span></span> }</div>
+          } @else {
+            <div class="hero">
+              <h2>Comprends tes parties</h2>
+              <p class="muted">Entre ton pseudo chess.com ci-dessus (ou importe un PGN), puis choisis une partie.</p>
+              <ul>
+                <li><strong>Bilan</strong> coup par coup avec Stockfish : précision, Elo estimé, gaffes expliquées, meilleure suite.</li>
+                <li><strong>Entraînement</strong> sur tes propres erreurs, transformées en problèmes.</li>
+                <li><strong>Ouvertures</strong> à étudier et répéter, et <strong>Progrès</strong> pour suivre ta précision dans le temps.</li>
+              </ul>
+              <p class="hint">Tout tourne sur ton téléphone : aucune donnée n'est envoyée ailleurs que chez chess.com.</p>
+            </div>
           }
         </div>
         @if (selected(); as g) {
@@ -97,10 +107,24 @@ type Tab = 'games' | 'training' | 'openings' | 'progress';
   styles: [`
     main { max-width: 1100px; margin: 0 auto; padding: 1.5rem 1rem 3rem; display: grid; gap: 1rem; }
     .top { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
-    h1 { font-family: var(--serif); font-weight: 600; font-size: 1.8rem; margin: 0; }
+    h1 { font-family: var(--serif); font-weight: 600; font-size: 1.8rem; margin: 0; display: flex; align-items: center; gap: .5rem; }
+    .logo { display: inline-grid; place-items: center; width: 2.2rem; height: 2.2rem; border-radius: 10px; background: var(--accent);
+            color: #1c2530; font-size: 1.6rem; line-height: 1; font-family: "DejaVu Sans", "Segoe UI Symbol", "Noto Sans Symbols 2", serif; }
+    .hero { background: linear-gradient(160deg, var(--panel), var(--ink)); border: 1px solid var(--line); border-radius: 12px;
+            padding: 1.1rem 1.1rem 1rem; display: grid; gap: .6rem; }
+    .hero h2 { margin: 0; font-family: var(--serif); font-weight: 600; font-size: 1.4rem; }
+    .hero p { margin: 0; }
+    .hero ul { margin: 0; padding-left: 1.1rem; display: grid; gap: .4rem; font-size: .92rem; }
+    .hint { color: var(--muted); font-size: .8rem; }
+    .skeleton { display: grid; gap: .4rem; }
+    .skeleton span { height: 3.6rem; border-radius: 6px; background: linear-gradient(90deg, var(--panel) 0%, var(--panel-2) 50%, var(--panel) 100%);
+                     background-size: 200% 100%; animation: shimmer 1.2s linear infinite; }
+    @keyframes shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+    @media (prefers-reduced-motion: reduce) { .skeleton span { animation: none; } }
     .search { display: flex; gap: .5rem; }
     input { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: .5rem .7rem; min-width: 14rem; }
-    .tabs { display: flex; gap: .4rem; border-bottom: 1px solid var(--line); padding-bottom: .6rem; }
+    .tabs { display: flex; gap: .25rem; background: var(--panel); border-radius: 10px; padding: .25rem; justify-self: start; }
+    .tabs button { background: transparent; border-color: transparent; border-radius: 8px; }
     .tabs button.on { background: var(--accent); border-color: var(--accent); color: #1c2530; font-weight: 600; }
     .pane { display: grid; gap: 1rem; }
     .pane[hidden] { display: none; }
@@ -116,7 +140,8 @@ type Tab = 'games' | 'training' | 'openings' | 'progress';
       .top { gap: .6rem; }
       .top .search { width: 100%; }
       .search input { flex: 1; min-width: 0; }
-      .tabs { position: sticky; top: 0; z-index: 20; background: var(--ink); padding-top: .4rem; margin-top: -.4rem; }
+      .tabs { position: sticky; top: .3rem; z-index: 20; justify-self: stretch; box-shadow: 0 4px 12px rgba(0, 0, 0, .35); }
+      .logo { width: 1.8rem; height: 1.8rem; font-size: 1.2rem; border-radius: 8px; }
       .tabs button { flex: 1; padding: .5rem .2rem; font-size: .88rem; }
       .reviewing .top .search { display: none; }
     }
