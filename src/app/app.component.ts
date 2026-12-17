@@ -97,7 +97,7 @@ type Tab = 'games' | 'training' | 'openings' | 'progress';
               <p class="h2h">Contre {{ h.name }} : <span class="w">{{ h.win }} V</span> · {{ h.draw }} N · <span class="l">{{ h.loss }} D</span>
                 <small>sur tes {{ h.total }} parties chargées</small></p>
             }
-            <app-review [game]="g" [username]="reviewUser()" />
+            <app-review [game]="g" [username]="reviewUser()" (studyOpening)="studyOpening($event)" />
           } @loading (minimum 0ms) {
             <div class="skeleton" aria-hidden="true"><span style="height: 18rem"></span></div>
           }
@@ -134,7 +134,7 @@ type Tab = 'games' | 'training' | 'openings' | 'progress';
 
       @if (visited().openings) {
         <div [hidden]="tab() !== 'openings'" class="pane">
-          @defer (prefetch on idle) { <app-openings /> } @placeholder { <p class="muted">Chargement…</p> }
+          @defer (prefetch on idle) { <app-openings [request]="openingRequest()" /> } @placeholder { <p class="muted">Chargement…</p> }
         </div>
       }
 
@@ -348,6 +348,13 @@ export class AppComponent {
   setTab(t: Tab): void {
     this.tab.set(t);
     if (t === 'openings' || t === 'progress') this.visited.update((v) => ({ ...v, [t]: true }));
+  }
+
+  openingRequest = signal<{ family: string; color: 'w' | 'b'; n: number } | null>(null);
+  studyOpening(e: { family: string; color: 'w' | 'b' }): void {
+    this.openingRequest.set({ ...e, n: Date.now() });
+    this.setTab('openings');
+    window.scrollTo({ top: 0 });
   }
 
   openFromProgress(game: ChessComGame): void {

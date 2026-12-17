@@ -1,4 +1,4 @@
-import { Component, ElementRef, HostListener, OnDestroy, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
+import { Component, ElementRef, HostListener, OnDestroy, computed, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
 import { Chess } from 'chess.js';
 import {
   ChessComGame, ExploredMove, ExploreState, GameReview, MOVE_LABELS, MOVE_LABELS_PLURAL, MoveClass, PositionEval, ReviewedMove, TrainingProblem,
@@ -40,7 +40,8 @@ function formatEval(e: PositionEval | null | undefined): string {
     <div class="layout">
       <section class="left">
         @if (opening(); as o) {
-          <p class="opening"><strong>{{ o.name }}</strong> <small>{{ o.eco }} · théorie jusqu'au coup {{ o.move }}</small></p>
+          <p class="opening"><strong>{{ o.name }}</strong> <small>{{ o.eco }} · théorie jusqu'au coup {{ o.move }}</small>
+            @if (isPlayer()) { <button class="link study" (click)="studyOpening.emit({ family: o.family, color: userColor() })">Réviser cette ouverture</button> }</p>
         }
         <header class="players">
           <span class="who">{{ top().username }} @if (top().rating) { <small>{{ top().rating }}</small> }
@@ -321,6 +322,7 @@ function formatEval(e: PositionEval | null | undefined): string {
     </div>
   `,
   styles: [`
+    .study { background: none; border: none; padding: 0 .3rem; min-height: 0; color: var(--accent-ink); text-decoration: underline; font-size: .8rem; cursor: pointer; }
     .book-exit { color: var(--book); }
     .cc { color: var(--muted); font-size: .75rem; }
     .add-train { margin-left: .5rem; font-size: .78rem; padding: .2rem .5rem; min-height: 0; }
@@ -420,6 +422,8 @@ function formatEval(e: PositionEval | null | undefined): string {
 export class ReviewComponent implements OnDestroy {
   game = input.required<ChessComGame>();
   username = input.required<string>();
+  /** « Étudier cette ouverture » : ouvre l'onglet Ouvertures sur la famille reconnue. */
+  studyOpening = output<{ family: string; color: 'w' | 'b' }>();
 
   private reviews = inject(ReviewService);
   private settings = inject(SettingsService);
@@ -653,7 +657,7 @@ export class ReviewComponent implements OnDestroy {
   }
 
   /** Le joueur fait-il partie de la partie (sinon pas de résumé personnalisé) ? */
-  private isPlayer = computed(() => {
+  isPlayer = computed(() => {
     const u = this.username();
     const g = this.game();
     return !!u && (g.white.username.toLowerCase() === u || g.black.username.toLowerCase() === u);
@@ -1025,7 +1029,7 @@ export class ReviewComponent implements OnDestroy {
     const r = this.review();
     if (!r || !this.book.ready()) return null;
     const o = this.book.identify(r.fens);
-    return o ? { name: o.entry.name, eco: o.entry.eco, move: Math.ceil(o.ply / 2) } : null;
+    return o ? { name: o.entry.name, eco: o.entry.eco, move: Math.ceil(o.ply / 2), family: o.entry.family } : null;
   });
 
   calibNote = computed(() => {

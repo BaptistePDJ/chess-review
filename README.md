@@ -150,6 +150,7 @@ Constats après comparaison avec chess.com :
 
 - Aperçu en ≈ 2 s puis analyse précise ; commentaire sous l'échiquier : pourquoi un coup est une faute (réponse adverse,
   matériel perdu, menace non parée), meilleur coup, **meilleure suite** du moteur rejouable pas à pas
+- « Réviser cette ouverture » : ouvre l'étude de la famille reconnue, avec ta couleur
 - Sortie de la théorie repérée (coup joué et suite principale du livre), aussi dans le résumé de la partie
 - Coups **théoriques** (livre d'ouvertures) marqués 📖 ; **moments clés** (tes 5 fautes les plus coûteuses) ; lecture
   automatique (▷ ou barre d'espace) ; sons de coups (désactivables) ; choix de la pièce de **promotion**

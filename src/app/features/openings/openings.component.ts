@@ -1,4 +1,4 @@
-import { Component, ElementRef, HostListener, OnDestroy, computed, inject, signal } from '@angular/core';
+import { Component, ElementRef, HostListener, OnDestroy, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { Chess } from 'chess.js';
 import { ideasOf } from '../../core/opening-ideas';
 import { BookNode, Family, OpeningBookService } from '../../core/opening-book.service';
@@ -402,8 +402,22 @@ export class OpeningsComponent implements OnDestroy {
     return f ? Object.keys(this.book.stats(this.statsKey(f))).length : 0;
   });
 
+  /** Demande venue d'un bilan : étudier une famille d'ouvertures avec une couleur. */
+  request = input<{ family: string; color: Side; n: number } | null>(null);
+
   constructor() {
     void this.book.load();
+    effect(() => {
+      const r = this.request();
+      const fams = this.book.families();
+      if (!r || !fams.length) return;
+      const f = fams.find((x) => x.name === r.family);
+      if (!f) return;
+      untracked(() => {
+        this.setColor(f, r.color);
+        this.openStudy(f);
+      });
+    });
   }
 
   // ---------- navigation générale ----------
