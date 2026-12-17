@@ -6,12 +6,13 @@ import { GameListComponent } from './features/game-list/game-list.component';
 import { OpeningsComponent } from './features/openings/openings.component';
 import { PgnImportComponent } from './features/pgn-import/pgn-import.component';
 import { ReviewComponent } from './features/review/review.component';
+import { SettingsComponent } from './features/settings/settings.component';
 import { TrainingComponent } from './features/training/training.component';
 
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [GameListComponent, OpeningsComponent, PgnImportComponent, ReviewComponent, TrainingComponent],
+  imports: [GameListComponent, OpeningsComponent, PgnImportComponent, ReviewComponent, SettingsComponent, TrainingComponent],
   template: `
     <main>
       <header class="top">
@@ -29,6 +30,7 @@ import { TrainingComponent } from './features/training/training.component';
         <button [class.on]="tab() === 'games'" (click)="setTab('games')">Parties</button>
         <button [class.on]="tab() === 'training'" (click)="setTab('training')">Entraînement</button>
         <button [class.on]="tab() === 'openings'" (click)="setTab('openings')">Ouvertures</button>
+        <button [class.on]="tab() === 'settings'" (click)="setTab('settings')">Paramètres</button>
       </nav>
 
       <div [hidden]="tab() !== 'games'" class="pane">
@@ -66,6 +68,10 @@ import { TrainingComponent } from './features/training/training.component';
           <app-openings />
         </div>
       }
+
+      <div [hidden]="tab() !== 'settings'" class="pane">
+        <app-settings />
+      </div>
     </main>
   `,
   styles: [`
@@ -105,7 +111,7 @@ export class AppComponent {
   reviewUser = signal('');
   loading = signal(false);
   error = signal('');
-  tab = signal<'games' | 'training' | 'openings'>('games');
+  tab = signal<'games' | 'training' | 'openings' | 'settings'>('games');
   /** Les onglets lourds ne sont créés qu'à la première visite, puis conservés. */
   visited = signal({ openings: false });
 
@@ -119,7 +125,7 @@ export class AppComponent {
     this.selected.set(e.game);
   }
 
-  setTab(t: 'games' | 'training' | 'openings'): void {
+  setTab(t: 'games' | 'training' | 'openings' | 'settings'): void {
     this.tab.set(t);
     if (t === 'openings') this.visited.update((v) => ({ ...v, openings: true }));
   }

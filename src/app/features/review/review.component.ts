@@ -3,7 +3,7 @@ import { Chess } from 'chess.js';
 import {
   ChessComGame, ExploredMove, ExploreState, GameReview, MOVE_LABELS, MOVE_LABELS_PLURAL, MoveClass, PositionEval, ReviewedMove,
 } from '../../core/models';
-import { EngineService } from '../../core/engine.service';
+import { SettingsService } from '../../core/settings.service';
 import { OpeningBookService } from '../../core/opening-book.service';
 import { Calibration, calibration, gameRating, recordCalibration } from '../../core/elo';
 import { ReviewService, winPct } from '../../core/review.service';
@@ -164,20 +164,7 @@ function formatEval(e: PositionEval | null | undefined): string {
         }
 
         <div class="options">
-          <label>Précision
-            <select [value]="depth()" (change)="depth.set(+$any($event.target).value)">
-              <option value="12">Rapide (12)</option>
-              <option value="14">Équilibrée (14)</option>
-              <option value="16">Précise (16) — par défaut</option>
-              <option value="18">Très précise (18) — proche de chess.com</option>
-              <option value="20">Maximale (20) — lent</option>
-            </select>
-          </label>
-          <label>Moteurs en parallèle
-            <select [value]="engine.maxWorkers()" (change)="engine.setMaxWorkers(+$any($event.target).value)">
-              @for (n of workerChoices; track n) { <option [value]="n">{{ n }}</option> }
-            </select>
-          </label>
+          <span class="hint">Analyse : profondeur {{ depth() }}</span>
           <button (click)="run()" [disabled]="!!progress()">Relancer l'analyse</button>
         </div>
       </section>
@@ -233,7 +220,7 @@ export class ReviewComponent implements OnDestroy {
   username = input.required<string>();
 
   private reviews = inject(ReviewService);
-  readonly engine = inject(EngineService);
+  private settings = inject(SettingsService);
   private book = inject(OpeningBookService);
   private el = inject<ElementRef<HTMLElement>>(ElementRef);
   private ctrl?: AbortController;
@@ -241,14 +228,14 @@ export class ReviewComponent implements OnDestroy {
 
   readonly labels = MOVE_LABELS;
   readonly badClasses: MoveClass[] = ['inaccuracy', 'mistake', 'blunder'];
-  readonly workerChoices = [1, 2, 3, 4, 6, 8];
   readonly chipClasses: MoveClass[] = ['brilliant', 'great', 'inaccuracy', 'mistake', 'blunder'];
 
   chipLabel(c: MoveClass, n: number): string {
     return n > 1 ? MOVE_LABELS_PLURAL[c] : MOVE_LABELS[c].toLowerCase();
   }
 
-  depth = signal(16);
+  /** Profondeur de l'analyse en cours, reprise du réglage de l'onglet Paramètres à chaque lancement. */
+  depth = signal(this.settings.depth());
   calib = signal<Calibration>({ factor: 1, games: 0 });
   ply = signal(0);
   review = signal<GameReview | null>(null);
@@ -400,6 +387,7 @@ export class ReviewComponent implements OnDestroy {
   }
 
   async run(): Promise<void> {
+    this.depth.set(this.settings.depth());
     this.ctrl?.abort();
     this.stopExplore();
     const ctrl = (this.ctrl = new AbortController());
