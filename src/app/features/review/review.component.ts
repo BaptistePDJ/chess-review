@@ -295,6 +295,7 @@ function formatEval(e: PositionEval | null | undefined): string {
           </button>
           <div class="actions">
           <button (click)="copyPgn()" [disabled]="!review()">{{ copied() ? '✓ PGN copié' : 'Copier le PGN annoté' }}</button>
+          <button (click)="share()" [disabled]="!review()">{{ shared() ? '✓ Bilan copié' : '↗ Partager le bilan' }}</button>
           <button (click)="copyFen()">{{ fenCopied() ? '✓ Position copiée' : 'Copier la position' }}</button>
           <a class="ext" [href]="lichessUrl()" target="_blank" rel="noopener">Position sur Lichess ↗</a>
           @if (game().url.startsWith('https://www.chess.com/')) {
@@ -749,6 +750,39 @@ export class ReviewComponent implements OnDestroy {
     await this.copyText(text);
     this.copied.set(true);
     setTimeout(() => this.copied.set(false), 2000);
+  }
+
+  shared = signal(false);
+
+  /** Résumé texte du bilan (précision, fautes, tournant, lien) : partage natif sur téléphone, sinon presse-papiers. */
+  async share(): Promise<void> {
+    const r = this.review();
+    if (!r) return;
+    const g = this.game();
+    const side = this.isPlayer() ? this.userColor() : 'w';
+    const name = side === 'w' ? g.white.username : g.black.username;
+    const opp = side === 'w' ? g.black.username : g.white.username;
+    const c = r.counts[side];
+    const faults = [c.blunder ? `${c.blunder} gaffe${c.blunder > 1 ? 's' : ''}` : '', c.mistake ? `${c.mistake} erreur${c.mistake > 1 ? 's' : ''}` : '',
+      c.inaccuracy ? `${c.inaccuracy} imprécision${c.inaccuracy > 1 ? 's' : ''}` : ''].filter(Boolean).join(', ') || 'aucune faute';
+    const lines = [
+      `♞ Bilan de ${name} contre ${opp} (${g.white.rating} / ${g.black.rating})`,
+      `Précision ${r.accuracy[side].toFixed(1)} % (≈ ${this.elo(side)} Elo estimé) · ${faults}`,
+      ...this.story().map((l) => '• ' + l.text),
+      g.url.startsWith('https://') ? g.url : '',
+    ].filter(Boolean);
+    const text = lines.join('\n');
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: 'Bilan de partie', text });
+        return;
+      }
+    } catch (e) {
+      if ((e as Error).name === 'AbortError') return; // partage annulé par l'utilisateur
+    }
+    await this.copyText(text);
+    this.shared.set(true);
+    setTimeout(() => this.shared.set(false), 2000);
   }
 
   fenCopied = signal(false);

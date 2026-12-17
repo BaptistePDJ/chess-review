@@ -3,7 +3,7 @@ import { Component, HostListener, computed, inject, signal } from '@angular/core
 import { ChessComService } from './core/chesscom.service';
 import { EngineService } from './core/engine.service';
 import { BoardThemeService, UiThemeService } from './core/board-theme.service';
-import { ChessComGame } from './core/models';
+import { ChessComGame, outcomeFor } from './core/models';
 import { GameListComponent } from './features/game-list/game-list.component';
 import { OpeningsComponent } from './features/openings/openings.component';
 import { ProgressComponent } from './features/progress/progress.component';
@@ -89,6 +89,10 @@ type Tab = 'games' | 'training' | 'openings' | 'progress';
           </div>
           <!-- Écran de bilan (échiquier, moteur…) chargé à part : la liste s'affiche plus vite au lancement. -->
           @defer (prefetch on idle) {
+            @if (headToHead(); as h) {
+              <p class="h2h">Contre {{ h.name }} : <span class="w">{{ h.win }} V</span> · {{ h.draw }} N · <span class="l">{{ h.loss }} D</span>
+                <small>sur tes {{ h.total }} parties chargées</small></p>
+            }
             <app-review [game]="g" [username]="reviewUser()" />
           } @loading (minimum 0ms) {
             <div class="skeleton" aria-hidden="true"><span style="height: 18rem"></span></div>
@@ -174,6 +178,7 @@ type Tab = 'games' | 'training' | 'openings' | 'progress';
     .muted { color: var(--muted); } .error { color: var(--blunder); }
     .offline { color: var(--inaccuracy, #f0c15c); font-size: .9rem; }
     .link { background: none; border: none; padding: 0 .2rem; min-height: 0; color: var(--accent-ink); text-decoration: underline; cursor: pointer; font: inherit; }
+    .h2h { margin: 0 0 .5rem; font-size: .85rem; color: var(--muted); } .h2h .w { color: var(--best); } .h2h .l { color: var(--blunder); } .h2h small { margin-left: .3rem; }
     .sync { margin: 0; font-size: .82rem; color: var(--muted); }
     @media (max-width: 600px) {
       main { padding: .8rem .7rem 2rem; gap: .8rem; }
@@ -278,6 +283,19 @@ export class AppComponent {
     const i = g ? list.findIndex((x) => x.url === g.url) : -1;
     if (i < 0 || this.reviewUser() !== this.username()) return null;
     return { newer: list[i - 1] ?? null, older: list[i + 1] ?? null };
+  });
+
+  /** Bilan contre l'adversaire de la partie ouverte, sur les parties chargées (au moins 2). */
+  headToHead = computed(() => {
+    const g = this.selected();
+    const me = this.username();
+    if (!g || !me || this.reviewUser() !== me) return null;
+    const opp = this.opponentOf(g).toLowerCase();
+    const list = this.games().filter((x) => x.white.username.toLowerCase() === opp || x.black.username.toLowerCase() === opp);
+    if (list.length < 2) return null;
+    const r = { win: 0, draw: 0, loss: 0 };
+    for (const x of list) r[outcomeFor(x, me)]++;
+    return { name: this.opponentOf(g), total: list.length, ...r };
   });
 
   show(game: ChessComGame): void {
