@@ -41,7 +41,10 @@ function formatEval(e: PositionEval | null | undefined): string {
           <p class="opening"><strong>{{ o.name }}</strong> <small>{{ o.eco }} · théorie jusqu'au coup {{ o.move }}</small></p>
         }
         <header class="players">
-          <span>{{ top().username }} @if (top().rating) { <small>{{ top().rating }}</small> }</span>
+          <span class="who">{{ top().username }} @if (top().rating) { <small>{{ top().rating }}</small> }
+            <span class="caps">{{ material()[topSide()].pieces }}@if (material()[topSide()].diff > 0) { <b>+{{ material()[topSide()].diff }}</b> }</span>
+          </span>
+          @if (clocks(); as c) { <span class="clock" [class.run]="toMove() === topSide()">{{ c[topSide()] }}</span> }
         </header>
 
         <div class="board-row">
@@ -52,8 +55,11 @@ function formatEval(e: PositionEval | null | undefined): string {
         </div>
 
         <header class="players">
-          <span>{{ bottom().username }} @if (bottom().rating) { <small>{{ bottom().rating }}</small> }</span>
-          <span class="eval" [attr.title]="depthLabel()">{{ evalLabel() }}</span>
+          <span class="who">{{ bottom().username }} @if (bottom().rating) { <small>{{ bottom().rating }}</small> }
+            <span class="caps">{{ material()[bottomSide()].pieces }}@if (material()[bottomSide()].diff > 0) { <b>+{{ material()[bottomSide()].diff }}</b> }</span>
+          </span>
+          @if (clocks(); as c) { <span class="clock" [class.run]="toMove() === bottomSide()">{{ c[bottomSide()] }}</span> }
+          @else { <span class="eval" [attr.title]="depthLabel()">{{ evalLabel() }}</span> }
         </header>
 
         @if (explore(); as ex) {
@@ -123,6 +129,7 @@ function formatEval(e: PositionEval | null | undefined): string {
                   <strong>{{ moveNumber(ply()) }} {{ m.san }}</strong>
                   <span class="coach-eval">{{ evalLabel() }}</span>
                 </div>
+                @if (spent(); as t) { <p class="coach-time">⏱ {{ t }}</p> }
                 @for (l of coachLines(); track $index) { <p class="coach-line">{{ l }}</p> }
                 @if (bestLine(); as bl) {
                   <div class="coach-pv">
@@ -235,7 +242,12 @@ function formatEval(e: PositionEval | null | undefined): string {
     .left { display: grid; gap: .6rem; }
     .opening { margin: 0; font-size: .9rem; }
     .board-row { display: grid; grid-template-columns: 1.5rem minmax(0, 1fr); gap: .5rem; align-items: stretch; }
-    .players { display: flex; justify-content: space-between; font-weight: 600; }
+    .players { display: flex; justify-content: space-between; align-items: center; gap: .6rem; font-weight: 600; min-height: 1.9rem; }
+    .who { display: flex; align-items: baseline; gap: .4rem; flex-wrap: wrap; min-width: 0; }
+    .caps { font-weight: 400; color: var(--muted); font-size: 1rem; letter-spacing: -.12em; font-family: "DejaVu Sans", "Segoe UI Symbol", "Noto Sans Symbols 2", serif; }
+    .caps b { letter-spacing: 0; font: 600 .8rem var(--sans); margin-left: .35rem; }
+    .clock { font-variant-numeric: tabular-nums; background: var(--panel); border-radius: 4px; padding: .15rem .5rem; font-size: .9rem; color: var(--muted); }
+    .clock.run { background: var(--chalk); color: #1c2530; }
     small { color: var(--muted); font-weight: 400; }
     .eval { font-variant-numeric: tabular-nums; color: var(--accent); }
     .controls { display: grid; grid-template-columns: repeat(5, 1fr); gap: .4rem; }
@@ -246,6 +258,7 @@ function formatEval(e: PositionEval | null | undefined): string {
     .coach { background: var(--panel); border-radius: 8px; padding: .7rem .8rem; display: grid; gap: .35rem; min-height: 3.2rem; }
     .coach-head { display: flex; gap: .55rem; align-items: center; flex-wrap: wrap; }
     .coach-eval { margin-left: auto; color: var(--accent); font-variant-numeric: tabular-nums; font-size: .9rem; }
+    .coach-time { margin: 0; font-size: .8rem; color: var(--muted); }
     .coach-line { margin: 0; font-size: .9rem; line-height: 1.35; }
     .coach-pv { display: flex; gap: .4rem .6rem; align-items: center; flex-wrap: wrap; font-size: .85rem; border-top: 1px solid var(--line); padding-top: .4rem; }
     .pv { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .82rem; }
@@ -272,6 +285,7 @@ function formatEval(e: PositionEval | null | undefined): string {
     .brilliant { --c: var(--brilliant); } .great { --c: var(--great); } .best { --c: var(--best); } .excellent { --c: var(--excellent); } .good { --c: var(--good); } .book { --c: var(--book); }
     .inaccuracy { --c: var(--inaccuracy); } .mistake { --c: var(--mistake); } .blunder { --c: var(--blunder); }
     .moves { position: relative; list-style: none; margin: 0; padding: 0; max-height: 340px; overflow: auto; display: grid; gap: .1rem; }
+    .moves .mv { min-height: 2.1rem; }
     .moves li { display: grid; grid-template-columns: 2.4rem 1fr 1fr; align-items: center; }
     .n { color: var(--muted); font-size: .85rem; }
     .mv { background: transparent; border: 0; text-align: left; padding: .3rem .5rem; display: flex; align-items: center; gap: .45rem; }
@@ -540,6 +554,78 @@ export class ReviewComponent implements OnDestroy {
     this.copied.set(true);
     setTimeout(() => this.copied.set(false), 2000);
   }
+
+  topSide = computed<'w' | 'b'>(() => (this.orientation() === 'white' ? 'b' : 'w'));
+  bottomSide = computed<'w' | 'b'>(() => (this.orientation() === 'white' ? 'w' : 'b'));
+  toMove = computed(() => this.fen().split(' ')[1] as 'w' | 'b');
+
+  /** Pièces prises par chaque camp (symboles) et avance matérielle, pour la position affichée. */
+  material = computed(() => {
+    const board = this.fen().split(' ')[0];
+    const count = (c: string) => board.split(c).length - 1;
+    const start: Record<string, number> = { p: 8, n: 2, b: 2, r: 2, q: 1 };
+    const value: Record<string, number> = { p: 1, n: 3, b: 3, r: 5, q: 9 };
+    const glyph: Record<string, string> = { p: '♟', n: '♞', b: '♝', r: '♜', q: '♛' };
+    const whiteGlyph: Record<string, string> = { p: '♙', n: '♘', b: '♗', r: '♖', q: '♕' };
+    let score = 0; // avance des Blancs
+    const taken = { w: '', b: '' }; // pièces adverses capturées par chaque camp
+    for (const t of ['q', 'r', 'b', 'n', 'p']) {
+      const whiteMissing = Math.max(0, start[t] - count(t.toUpperCase()));
+      const blackMissing = Math.max(0, start[t] - count(t));
+      taken.b += whiteGlyph[t].repeat(whiteMissing);
+      taken.w += glyph[t].repeat(blackMissing);
+      score += (count(t.toUpperCase()) - count(t)) * value[t];
+    }
+    return { w: { pieces: taken.w, diff: score }, b: { pieces: taken.b, diff: -score } };
+  });
+
+  /** Temps restant après chaque demi-coup, lu dans les commentaires [%clk] du PGN (chess.com). */
+  private clockList = computed<number[] | null>(() => {
+    if (this.game().time_class === 'daily') return null;
+    const pgn = this.game().pgn;
+    const all = [...pgn.matchAll(/\[%clk (\d+):(\d+):(\d+(?:\.\d+)?)\]/g)].map((m) => +m[1] * 3600 + +m[2] * 60 + +m[3]);
+    const n = this.review()?.moves.length;
+    return n && all.length === n ? all : null;
+  });
+
+  private fmtClock(t: number): string {
+    const h = Math.floor(t / 3600);
+    const m = Math.floor((t % 3600) / 60);
+    const sec = t % 60;
+    const ss = t < 20 ? sec.toFixed(1).padStart(4, '0') : String(Math.floor(sec)).padStart(2, '0');
+    return h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
+  }
+
+  /** Pendules des deux camps à la position affichée (hors exploration). */
+  clocks = computed(() => {
+    const list = this.clockList();
+    if (!list || this.explore()) return null;
+    const ply = this.ply();
+    const base = parseInt(this.game().time_control?.split('+')[0] ?? '', 10);
+    const last = (color: 'w' | 'b') => {
+      // Dernier coup joué par ce camp jusqu'à la position affichée.
+      for (let i = ply - 1; i >= 0; i--) if ((i % 2 === 0) === (color === this.firstColor())) return list[i];
+      return Number.isFinite(base) ? base : null;
+    };
+    const w = last('w');
+    const b = last('b');
+    return w == null || b == null ? null : { w: this.fmtClock(w), b: this.fmtClock(b) };
+  });
+
+  private firstColor = computed<'w' | 'b'>(() => this.review()?.moves[0]?.color ?? 'w');
+
+  /** Temps passé sur le coup affiché (avec l'incrément de la cadence). */
+  spent = computed(() => {
+    const list = this.clockList();
+    const i = this.ply() - 1;
+    if (!list || i < 0) return '';
+    const [base, inc] = (this.game().time_control ?? '').split('+').map((x) => parseInt(x, 10));
+    const before = i >= 2 ? list[i - 2] : Number.isFinite(base) ? base : NaN;
+    const t = before - list[i] + (inc || 0);
+    if (!Number.isFinite(t) || t < 0) return '';
+    const left = this.fmtClock(list[i]);
+    return `Joué en ${t < 10 ? t.toFixed(1) : Math.round(t)} s (reste ${left})`;
+  });
 
   /** Pastille d'évaluation du dernier coup affiché (partie ou variante). */
   badge = computed<{ square: string; cls: MoveClass } | null>(() => {
