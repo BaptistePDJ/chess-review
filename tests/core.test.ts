@@ -2,6 +2,7 @@ import '@angular/compiler';
 import { groupLeaks, repertoireOf } from '../src/app/core/opening-leaks';
 import { dueCount, isDue, reschedule } from '../src/app/core/srs';
 import { etaLabel } from '../src/app/core/eta';
+import { PLAN_FAMILIES, planFor } from '../src/app/core/opening-plans';
 import { sanToSpeech, speakable } from '../src/app/core/speech';
 import { EvalStore } from '../src/app/core/eval-store';
 import { Injector } from '@angular/core';
@@ -187,4 +188,11 @@ test('sanToSpeech / speakable : coups lus en français', () => {
 
 test('speakable : nombres à la française', () => {
   assert.equal(speakable('Précision 36.5 % · de −0.8 à −7.1 .'), 'Précision 36,5 %, de moins 0,8 à moins 7,1.');
+});
+
+test('planFor : familles et alias', () => {
+  assert.ok(planFor('Sicilian Defense')?.w.length);
+  assert.equal(planFor('London System, with Bd3'), planFor('London System'));
+  assert.equal(planFor('Inexistante'), null);
+  for (const f of PLAN_FAMILIES) { const p = planFor(f)!; assert.ok(p.w.length && p.b.length && p.structure, f); }
 });

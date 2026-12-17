@@ -14,6 +14,7 @@ import { OpeningBookService } from '../../core/opening-book.service';
 import { Calibration, calibration, gameRating, recordCalibration } from '../../core/elo';
 import { ReviewService, winPct } from '../../core/review.service';
 import { BoardComponent } from '../board/board.component';
+import { OpeningPlanComponent } from '../openings/opening-plan.component';
 import { EvalBarComponent } from '../eval-bar/eval-bar.component';
 import { EvalGraphComponent } from '../eval-graph/eval-graph.component';
 
@@ -42,13 +43,14 @@ function formatEval(e: PositionEval | null | undefined): string {
 @Component({
   selector: 'app-review',
   standalone: true,
-  imports: [BoardComponent, EvalBarComponent, EvalGraphComponent],
+  imports: [BoardComponent, EvalBarComponent, EvalGraphComponent, OpeningPlanComponent],
   template: `
     <div class="layout">
       <section class="left">
         @if (opening(); as o) {
           <p class="opening"><strong>{{ o.name }}</strong> <small>{{ o.eco }} · théorie jusqu'au coup {{ o.move }}</small>
             @if (isPlayer()) { <button class="link study" (click)="studyOpening.emit({ family: o.family, color: userColor() })">Réviser cette ouverture</button> }</p>
+          @if (isPlayer()) { <app-opening-plan class="op-plan" [family]="o.family" [color]="userColor()" /> }
         }
         <header class="players">
           <span class="who">{{ top().username }} @if (top().rating) { <small>{{ top().rating }}</small> }
@@ -411,6 +413,7 @@ function formatEval(e: PositionEval | null | undefined): string {
     @media (max-width: 860px) { .layout { grid-template-columns: minmax(0, 1fr); } }
     .left { display: grid; grid-template-columns: minmax(0, 1fr); gap: .6rem; min-width: 0; }
     .opening { margin: 0; font-size: .9rem; }
+    .op-plan { display: block; margin: .35rem 0 .2rem; }
     .board-row { display: grid; grid-template-columns: 1.5rem minmax(0, 1fr); gap: .5rem; align-items: stretch; }
     .players { display: flex; justify-content: space-between; align-items: center; gap: .6rem; font-weight: 600; min-height: 1.9rem; }
     .who { display: flex; align-items: baseline; gap: .4rem; flex-wrap: wrap; min-width: 0; }

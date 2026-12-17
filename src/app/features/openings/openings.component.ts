@@ -7,6 +7,7 @@ import { OpeningLeak, Repertoire, groupLeaks, leakOf, repertoireOf } from '../..
 import { StatsService } from '../../core/stats.service';
 import { ReviewService } from '../../core/review.service';
 import { BoardComponent } from '../board/board.component';
+import { OpeningPlanComponent } from './opening-plan.component';
 
 const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 
@@ -53,7 +54,7 @@ function mainFrom(node: BookNode): string[] {
 @Component({
   selector: 'app-openings',
   standalone: true,
-  imports: [BoardComponent],
+  imports: [BoardComponent, OpeningPlanComponent],
   template: `
     @if (!book.ready()) {
       @if (book.failed()) {
@@ -187,6 +188,8 @@ function mainFrom(node: BookNode): string[] {
               }
             </div>
           </div>
+
+          <app-opening-plan [family]="family()!.name" [color]="color()" [open]="true" />
 
           <div class="card">
             <h3>Continuations dans le livre</h3>
