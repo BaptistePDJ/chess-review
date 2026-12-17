@@ -187,20 +187,35 @@ export class ReviewService {
   }
 
   private saveEvals(id: string, depth: number, evals: PositionEval[]): void {
+    const key = this.evalsKey(id, depth);
+    const indexKey = 'chess-review:evals:index';
+    const compact = JSON.stringify(evals.map((e) => ({
+      cp: e.cp, mate: e.mate, bestMove: e.bestMove, depth: e.depth, secondCp: e.secondCp ?? null, pv: e.pv?.slice(0, 8),
+    })));
+    let index: string[];
     try {
-      const key = this.evalsKey(id, depth);
-      const compact = evals.map((e) => ({
-        cp: e.cp, mate: e.mate, bestMove: e.bestMove, depth: e.depth, secondCp: e.secondCp ?? null, pv: e.pv?.slice(0, 8),
-      }));
-      localStorage.setItem(key, JSON.stringify(compact));
-      // On ne garde que les 40 analyses les plus récentes.
-      const indexKey = 'chess-review:evals:index';
-      const index = (JSON.parse(localStorage.getItem(indexKey) ?? '[]') as string[]).filter((k) => k !== key);
-      index.push(key);
-      while (index.length > 40) localStorage.removeItem(index.shift()!);
-      localStorage.setItem(indexKey, JSON.stringify(index));
+      index = (JSON.parse(localStorage.getItem(indexKey) ?? '[]') as string[]).filter((k) => k !== key);
     } catch {
-      /* stockage plein ou indisponible : pas de cache */
+      index = [];
+    }
+    // Les 100 analyses les plus récentes ; si le stockage est plein, on libère les plus anciennes et on réessaie.
+    index.push(key);
+    for (let attempt = 0; attempt < 30; attempt++) {
+      try {
+        localStorage.setItem(key, compact);
+        while (index.length > 100) localStorage.removeItem(index.shift()!);
+        localStorage.setItem(indexKey, JSON.stringify(index));
+        return;
+      } catch {
+        const oldest = index.shift();
+        if (!oldest || oldest === key) {
+          // Rien d'autre à libérer : pas de cache pour cette partie.
+          localStorage.removeItem(key);
+          try { localStorage.setItem(indexKey, JSON.stringify(index)); } catch { /* tant pis */ }
+          return;
+        }
+        localStorage.removeItem(oldest);
+      }
     }
   }
 
