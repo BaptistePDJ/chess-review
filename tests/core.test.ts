@@ -79,3 +79,43 @@ test('outcomeFor ignore la casse du pseudo', () => {
   const g = { white: { username: 'Tester', rating: 1500, result: 'win' }, black: { username: 'X', rating: 1500, result: 'checkmated' } } as ChessComGame;
   assert.equal(outcomeFor(g, 'tester'), 'win');
 });
+
+test('série : jours consécutifs, un même exercice compté une fois par jour', async () => {
+  const { StreakService } = await import('../src/app/core/streak.service');
+  const s = Injector.create({ providers: [StreakService] }).get(StreakService);
+  assert.equal(s.streak(), 0);
+  s.solved('pb:1');
+  s.solved('pb:1');
+  s.solved('pb:2');
+  assert.equal(s.today(), 2);
+  assert.equal(s.streak(), 1);
+});
+
+test('statistiques : précision par phase et sortie de la théorie', async () => {
+  const { StatsService } = await import('../src/app/core/stats.service');
+  const stats = Injector.create({ providers: [StatsService] }).get(StatsService);
+  const { games } = parsePgnText('[White "Moi"]\n[Black "Lui"]\n[Result "1-0"]\n\n1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 4. c3 Nf6 5. d4 exd4 6. cxd4 Bb4+ 1-0');
+  const review = await reviewWith(games[0].pgn, (i) => (i < 8 ? 20 : 80));
+  stats.record(games[0], review, 'moi', 12, 'Italian Game', 6);
+  const s = stats.forUser('moi')[0];
+  assert.equal(s.opening, 'Italian Game');
+  assert.equal(s.color, 'w');
+  assert.ok(s.phases.opening.moves > 0);
+  assert.ok(s.afterBook && s.afterBook.ply === 6 && s.afterBook.delta > 0, JSON.stringify(s.afterBook));
+});
+
+/** Bilan factice (évaluations imposées) pour tester les statistiques sans moteur. */
+async function reviewWith(pgn: string, cpAt: (i: number) => number) {
+  const { Chess } = await import('chess.js');
+  const c = new Chess();
+  c.loadPgn(pgn);
+  const h = c.history({ verbose: true });
+  const fens = [h[0].before, ...h.map((m) => m.after)];
+  const evals = fens.map((_, i) => ev(cpAt(i), ''));
+  const moves = h.map((m, i) => ({
+    san: m.san, uci: m.from + m.to, from: m.from, to: m.to, color: m.color, fenBefore: m.before, fenAfter: m.after,
+    cls: 'best' as const, loss: 0, bestSan: '', bestUci: '',
+  }));
+  const zero = { brilliant: 0, great: 0, best: 0, excellent: 0, good: 0, book: 0, inaccuracy: 0, mistake: 0, blunder: 0 };
+  return { moves, fens, evals, accuracy: { w: 90, b: 80 }, acpl: { w: 10, b: 20 }, counts: { w: { ...zero }, b: { ...zero } } };
+}
