@@ -1,5 +1,5 @@
 import { Component, computed, input, signal } from '@angular/core';
-import { ChessComGame } from '../../core/models';
+import { ChessComGame, outcomeFor } from '../../core/models';
 
 const CLASS_LABELS: Record<string, string> = { bullet: 'Bullet', blitz: 'Blitz', rapid: 'Rapide', daily: 'Par jour', classical: 'Classique' };
 const W = 320;
@@ -8,11 +8,24 @@ const PAD = { l: 30, r: 8, t: 10, b: 16 };
 
 interface Pt { rating: number; date: number; opponent: string; x: number; y: number }
 
-/** Courbe du classement chess.com du joueur, par cadence, à partir des parties chargées (aucune analyse requise). */
+/** Bilan des 7 derniers jours et courbe du classement chess.com du joueur, par cadence, à partir des parties chargées (aucune analyse requise). */
 @Component({
   selector: 'app-rating-chart',
   standalone: true,
   template: `
+    @if (week(); as w) {
+      <section class="card week" aria-label="Bilan des 7 derniers jours">
+        <h3>Tes 7 derniers jours</h3>
+        <p class="sum">
+          <strong>{{ w.n }}</strong> partie{{ w.n > 1 ? 's' : '' }} ·
+          <span class="win">{{ w.win }} V</span> <span class="muted">{{ w.draw }} N</span> <span class="loss">{{ w.loss }} D</span>
+          · {{ w.score }}&nbsp;% des points
+          @if (w.prev !== null) {
+            <span class="muted">(semaine d'avant&nbsp;: {{ w.prev }}&nbsp;%)</span>
+          }
+        </p>
+      </section>
+    }
     @if (classes().length) {
       <section class="card">
         <div class="head">
@@ -66,6 +79,9 @@ interface Pt { rating: number; date: number; opponent: string; x: number; y: num
     .seg button.on { background: var(--accent); border-color: var(--accent); color: #11161d; font-weight: 600; }
     .sum { margin: 0; display: flex; align-items: baseline; gap: .5rem; flex-wrap: wrap; }
     .sum strong { font-size: 1.4rem; }
+    :host { display: grid; gap: 1rem; }
+    .week .sum { font-size: .9rem; }
+    .win { color: var(--win-ink); } .loss { color: var(--loss-ink); }
     .up { color: var(--win-ink); } .down { color: var(--loss-ink); }
     .muted, .hint { color: var(--muted); font-size: .8rem; }
     .hint { margin: 0; min-height: 1.2em; }
@@ -162,6 +178,26 @@ export class RatingChartComponent {
       max: Math.max(...s.map((x) => x.rating)),
       label: CLASS_LABELS[this.current()] ?? this.current(),
     };
+  });
+
+  /** Parties des 7 derniers jours (toutes cadences) comparées aux 7 jours précédents. */
+  week = computed(() => {
+    const me = this.username().toLowerCase();
+    const now = Date.now() / 1000;
+    const mine = this.games().filter((g) => g.white.username.toLowerCase() === me || g.black.username.toLowerCase() === me);
+    const tally = (from: number, to: number) => {
+      const t = { n: 0, win: 0, draw: 0, loss: 0 };
+      for (const g of mine) {
+        if (g.end_time < from || g.end_time >= to) continue;
+        t.n++;
+        t[outcomeFor(g, me)]++;
+      }
+      return { ...t, score: t.n ? Math.round(((t.win + t.draw / 2) / t.n) * 100) : 0 };
+    };
+    const cur = tally(now - 7 * 86400, Infinity);
+    if (!cur.n) return null;
+    const prev = tally(now - 14 * 86400, now - 7 * 86400);
+    return { ...cur, prev: prev.n >= 3 ? prev.score : null };
   });
 
   hovered = computed(() => this.points()[this.hover()] ?? null);

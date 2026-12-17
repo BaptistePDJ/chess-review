@@ -291,7 +291,7 @@ export class ProgressComponent implements OnDestroy {
     return mean(last.map((x) => x.accuracy)) - mean(before.map((x) => x.accuracy));
   });
 
-  /** Part des erreurs et gaffes commises la pendule presque vide (parties avec pendules seulement). */
+  /** Sortie de la théorie : coup moyen, qui sort le premier et évolution des chances de gain juste après. */
   afterBook = computed(() => {
     const list = this.stats().filter((s) => s.afterBook);
     if (list.length < 3) return null;
@@ -303,6 +303,7 @@ export class ProgressComponent implements OnDestroy {
     };
   });
 
+  /** Part des erreurs et gaffes commises la pendule presque vide (parties avec pendules seulement). */
   timeTrouble = computed(() => {
     const withClock = this.stats().filter((s) => s.timeTroubleFaults != null && s.faults != null);
     const total = withClock.reduce((a, s) => a + (s.faults ?? 0), 0);
