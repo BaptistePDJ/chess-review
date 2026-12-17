@@ -37,11 +37,12 @@ function openingOf(pgn: string): string {
     @if (stats(); as st) {
       <p class="stats">
         <span class="win">{{ st.win }} V</span> · <span class="draw">{{ st.draw }} N</span> · <span class="loss">{{ st.loss }} D</span>
-        <span class="muted">({{ st.pct }} % de points)</span>
+        &nbsp;<span class="muted">({{ st.pct }}&nbsp;% des points)</span>
       </p>
     }
 
     @for (g of rows(); track g.game.url) {
+      @if (g.dayHeader) { <h4 class="day">{{ g.dayHeader }}</h4> }
       <button class="row" (click)="pick.emit(g.game)">
         <span class="result" [class]="g.outcome" [attr.title]="g.label">{{ g.symbol }}</span>
         <span class="who">
@@ -66,6 +67,9 @@ function openingOf(pgn: string): string {
     }
   `,
   styles: [`
+    .day { margin: .5rem 0 0; font-size: .8rem; font-weight: 600; color: var(--muted); letter-spacing: .02em; }
+    .day::first-letter { text-transform: uppercase; }
+    .day:first-of-type { margin-top: 0; }
     .row { animation: fade-up 200ms ease-out both; }
     :host { display: grid; gap: .4rem; }
     .filters { display: grid; gap: .4rem; margin-bottom: .2rem; }
@@ -146,7 +150,17 @@ export class GameListComponent {
     this.version();
     const analyzed = this.reviews.analyzedIds();
     const mine = new Map(this.statsService.all().filter((s) => s.user === this.username()).map((s) => [s.id, s.accuracy]));
+    const today = new Date();
+    const dayKey = (d: Date) => d.toDateString();
+    const yesterday = new Date(today.getTime() - 864e5);
+    let prevDay = '';
     return this.filtered().map((game) => {
+      const d = new Date(game.end_time * 1000);
+      const key = dayKey(d);
+      const dayHeader = key === prevDay ? '' :
+        key === dayKey(today) ? "Aujourd'hui" : key === dayKey(yesterday) ? 'Hier'
+          : d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', ...(d.getFullYear() !== today.getFullYear() ? { year: 'numeric' } : {}) });
+      prevDay = key;
       const white = game.white.username.toLowerCase() === this.username();
       const me = white ? game.white : game.black;
       const opp = white ? game.black : game.white;
@@ -162,7 +176,8 @@ export class GameListComponent {
         analyzed: analyzed.has(game.url),
         myAcc: mine.has(game.url) ? mine.get(game.url)!.toFixed(0) : '',
         accuracy: acc != null ? acc.toFixed(0) : '',
-        date: new Date(game.end_time * 1000).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }),
+        dayHeader,
+        date: d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }),
       };
     });
   });
