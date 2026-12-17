@@ -14,6 +14,7 @@ import { EvalBarComponent } from '../eval-bar/eval-bar.component';
 import { EvalGraphComponent } from '../eval-graph/eval-graph.component';
 
 const DEPTH_KEY = 'chess-review:depth';
+const QUICK_DEPTH = 10;
 function readDepth(): number {
   const d = parseInt(globalThis.localStorage?.getItem(DEPTH_KEY) ?? '', 10);
   return [12, 14, 16, 18, 20].includes(d) ? d : 16;
@@ -150,6 +151,12 @@ function formatEval(e: PositionEval | null | undefined): string {
           </div>
         }
         @if (error()) { <p class="error">{{ error() }}</p> }
+        @if (refining(); as p) {
+          <div class="refine" role="status">
+            <span>Aperçu rapide affiché · analyse précise (profondeur {{ depth() }}) : {{ p.done }}/{{ p.total }}</span>
+            <progress [value]="p.done" [max]="p.total"></progress>
+          </div>
+        }
 
         @if (review(); as r) {
           <div class="summary">
@@ -257,6 +264,8 @@ function formatEval(e: PositionEval | null | undefined): string {
     .mv { background: transparent; border: 0; text-align: left; padding: .3rem .5rem; display: flex; align-items: center; gap: .45rem; }
     .mv.active { background: var(--panel-2); outline: 1px solid var(--accent); }
     .dot { width: .55rem; height: .55rem; border-radius: 50%; display: inline-block; }
+    .refine { display: grid; gap: .3rem; font-size: .82rem; color: var(--muted); }
+    .refine progress { height: 4px; }
     .progress { background: var(--panel); border-radius: 8px; padding: .8rem; display: grid; gap: .5rem; }
     progress { width: 100%; accent-color: var(--accent); }
     .options { display: flex; gap: .8rem; align-items: center; justify-content: space-between; flex-wrap: wrap; }
@@ -286,6 +295,8 @@ export class ReviewComponent implements OnDestroy {
   readonly sound = inject(SoundService);
   depth = signal(readDepth());
   autoplay = signal(false);
+  /** Analyse complète en cours derrière l'aperçu rapide. */
+  refining = signal<{ done: number; total: number } | null>(null);
   private autoTimer?: ReturnType<typeof setInterval>;
 
   setDepth(d: number): void {
@@ -563,37 +574,54 @@ export class ReviewComponent implements OnDestroy {
     this.ctrl?.abort();
     this.stopExplore();
     const ctrl = (this.ctrl = new AbortController());
+    const g = this.game();
+    const depth = this.depth();
     this.review.set(null);
+    this.refining.set(null);
     this.error.set('');
     this.ply.set(0);
     this.progress.set({ done: 0, total: 1 });
     try {
+      this.calib.set(calibration(depth));
+      const bookReady = this.book.load();
+      // Aperçu immédiat : passe rapide (profondeur 10, ≈ 10× plus rapide) affichée pendant que l'analyse complète tourne.
+      if (depth > QUICK_DEPTH && !this.reviews.hasCached(g.url, depth)) {
+        const quick = await this.reviews.analyze(g.pgn, QUICK_DEPTH, (done, total) => this.progress.set({ done, total }), ctrl.signal);
+        if (ctrl.signal.aborted) return;
+        await bookReady;
+        this.review.set(this.markBook(quick));
+        this.progress.set(null);
+        this.refining.set({ done: 0, total: quick.fens.length });
+      }
       const r = await this.reviews.analyze(
-        this.game().pgn,
-        this.depth(),
-        (done, total) => this.progress.set({ done, total }),
+        g.pgn,
+        depth,
+        (done, total) => (this.refining() ? this.refining.set({ done, total }) : this.progress.set({ done, total })),
         ctrl.signal,
-        this.game().url,
+        g.url,
       );
       if (!ctrl.signal.aborted) {
         // Calibrage : le rapport ACPL observé / attendu des deux joueurs alimente l'estimation d'Elo.
-        const g = this.game();
         if (r.moves.length >= 20) {
-          recordCalibration(this.depth(), g.url, [
+          recordCalibration(depth, g.url, [
             { rating: g.white.rating, acpl: r.acpl.w },
             { rating: g.black.rating, acpl: r.acpl.b },
           ]);
         }
-        this.calib.set(calibration(this.depth()));
-        await this.book.load();
+        this.calib.set(calibration(depth));
+        await bookReady;
         this.review.set(this.markBook(r));
       }
     } catch (e) {
       if ((e as Error).name !== 'AbortError') this.error.set((e as Error).message || "L'analyse a échoué.");
     } finally {
-      if (this.ctrl === ctrl) this.progress.set(null);
+      if (this.ctrl === ctrl) {
+        this.progress.set(null);
+        this.refining.set(null);
+      }
     }
   }
+
 
   /** Coups joués dans la théorie (jusqu'à la dernière position nommée du livre) : classés « Théorique ». */
   private markBook(r: GameReview): GameReview {

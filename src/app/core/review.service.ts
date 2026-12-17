@@ -157,6 +157,15 @@ export class ReviewService {
     return `chess-review:evals:v3:${depth}:${id}`;
   }
 
+  /** Vrai si l'analyse de cette partie à cette profondeur est en cache. */
+  hasCached(id: string, depth: number): boolean {
+    try {
+      return localStorage.getItem(this.evalsKey(id, depth)) !== null;
+    } catch {
+      return false;
+    }
+  }
+
   /** Identifiants (URL) des parties dont une analyse est en cache. */
   analyzedIds(): Set<string> {
     try {

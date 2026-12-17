@@ -111,6 +111,8 @@ Constats après comparaison avec chess.com :
 - La partie est découpée en tronçons (deux par moteur), chacun parcouru à rebours sur le même moteur : la table de hachage remplie
   par la position suivante accélère la recherche. Mesuré sur une partie de 64 positions, profondeur 16, 3 moteurs (Chromium) :
   19,4 s → 10,3 s, avec un écart moyen à une analyse de référence (profondeur 22) identique (19,5 → 18,7 cp)
+- Aperçu immédiat : une passe rapide (profondeur 10) affiche le bilan en ≈ 2 s, puis l'analyse précise le remplace
+  (barre « analyse précise » discrète) ; on peut déjà naviguer et explorer pendant ce temps
 - L'exploration d'une variante passe devant les analyses en attente
 - Chaque recherche est plafonnée en temps (2,5 s ; 4 s à partir de la profondeur 14) pour éviter les positions pathologiques
 - Évaluations de chaque partie mises en cache dans `localStorage` (40 analyses max) : rouvrir une partie est instantané
