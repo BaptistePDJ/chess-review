@@ -53,15 +53,15 @@ import { parsePgnText } from '../../core/pgn-import';
     </div>
   `,
   styles: [`
-    .card { background: var(--panel); border-radius: 8px; padding: .8rem 1rem; display: grid; gap: .8rem; }
-    .toggle { justify-self: start; background: transparent; border: 0; padding: 0; font-weight: 600; }
+    .card { background: var(--panel); box-shadow: 0 4px 0 var(--depth); border-radius: var(--radius); padding: .8rem 1rem; display: grid; gap: .8rem; }
+    .toggle { justify-self: start; background: transparent; box-shadow: none; border: 0; padding: 0; font-weight: 600; }
     .body { display: grid; gap: .7rem; }
-    textarea { background: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: .6rem; width: 100%;
+    textarea { background: var(--ink); border: 1px solid var(--line); border-radius: 12px; padding: .6rem; width: 100%;
                font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .85rem; resize: vertical; }
     .row { display: flex; gap: .8rem; align-items: center; flex-wrap: wrap; }
     .row label { display: flex; gap: .4rem; align-items: center; color: var(--muted); font-size: .9rem; }
-    select { background: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: .35rem .5rem; }
-    .primary { background: var(--accent); border-color: var(--accent); color: #1c2530; font-weight: 600; margin-left: auto; }
+    select { background: var(--ink); border: 1px solid var(--line); border-radius: 12px; padding: .35rem .5rem; }
+    .primary { margin-left: auto; }
     .hint, .muted { color: var(--muted); font-size: .85rem; margin: 0; }
     .error { color: var(--blunder); margin: 0; }
     .sub { font-weight: 600; margin: 0; }

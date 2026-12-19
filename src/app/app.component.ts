@@ -5,6 +5,7 @@ import { ChessComService, GameSource } from './core/chesscom.service';
 import { PrefetchService } from './core/prefetch.service';
 import { Scheduled, dueCount } from './core/srs';
 import { EngineService } from './core/engine.service';
+import { StreakService } from './core/streak.service';
 import { BoardThemeService, UiThemeService } from './core/board-theme.service';
 import { ChessComGame, outcomeFor } from './core/models';
 import { GameListComponent } from './features/game-list/game-list.component';
@@ -31,8 +32,15 @@ type Tab = 'games' | 'training' | 'openings' | 'progress' | 'settings';
     }
     <main [class.reviewing]="!!selected()">
       <header class="top">
-        <h1><span class="logo" aria-hidden="true">♞&#xFE0E;</span>Bilan de partie
-          <button class="ui-toggle" (click)="ui.cycle()" [title]="uiLabel()" [attr.aria-label]="uiLabel()">{{ uiIcon() }}</button></h1>
+        <div class="brand">
+          <h1><span class="logo" aria-hidden="true">♞&#xFE0E;</span>Bilan de partie</h1>
+          @if (streak.streak(); as s) {
+            <span class="streak" [attr.aria-label]="'Série de ' + s + ' jour' + (s > 1 ? 's' : '')" title="Jours d’affilée avec au moins un exercice réussi">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3c1 4 5 5 5 10a5 5 0 0 1-10 0c0-3 2-4 2-6 2 1 3 2 3 4"/></svg>{{ s }}
+            </span>
+          }
+          <button class="ui-toggle" (click)="ui.cycle()" [title]="uiLabel()" [attr.aria-label]="uiLabel()">{{ uiIcon() }}</button>
+        </div>
         <div class="find">
         <div class="src" role="group" aria-label="Site de tes parties">
           <button [class.on]="chesscom.source() === 'chesscom'" [attr.aria-pressed]="chesscom.source() === 'chesscom'" (click)="setSource('chesscom')">chess.com</button>
@@ -54,27 +62,40 @@ type Tab = 'games' | 'training' | 'openings' | 'progress' | 'settings';
       }
 
       <nav class="tabs" aria-label="Sections">
-        <button [class.on]="tab() === 'games'" (click)="goTab('games')">Parties</button>
-        <button [class.on]="tab() === 'training'" (click)="goTab('training')">Entraînement@if (missedCount()) {<span class="badge-n" [attr.aria-label]="missedCount() + ' exercices à revoir'">{{ missedCount() }}</span>}</button>
-        <button [class.on]="tab() === 'openings'" (click)="goTab('openings')">Ouvertures</button>
-        <button [class.on]="tab() === 'progress'" (click)="goTab('progress')">Progrès</button>
-        <button class="set" [class.on]="tab() === 'settings'" (click)="goTab('settings')" aria-label="Paramètres"><span class="lbl">Paramètres</span><span class="ico" aria-hidden="true">⚙︎</span></button>
+        <button [class.on]="tab() === 'games'" [attr.aria-current]="tab() === 'games' ? 'page' : null" (click)="goTab('games')">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg><span class="lbl">Parties</span></button>
+        <button [class.on]="tab() === 'training'" [attr.aria-current]="tab() === 'training' ? 'page' : null" (click)="goTab('training')">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></svg><span class="lbl"><span class="long">Entraînement</span><span class="short">Exercices</span></span>@if (missedCount()) {<span class="badge-n" [attr.aria-label]="missedCount() + ' exercices à revoir'">{{ missedCount() }}</span>}</button>
+        <button [class.on]="tab() === 'openings'" [attr.aria-current]="tab() === 'openings' ? 'page' : null" (click)="goTab('openings')">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h12v16H6a2 2 0 0 0-2 2z"/><path d="M4 21V5"/></svg><span class="lbl">Ouvertures</span></button>
+        <button [class.on]="tab() === 'progress'" [attr.aria-current]="tab() === 'progress' ? 'page' : null" (click)="goTab('progress')">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19l5-6 4 3 7-9"/></svg><span class="lbl">Progrès</span></button>
+        <button [class.on]="tab() === 'settings'" [attr.aria-current]="tab() === 'settings' ? 'page' : null" (click)="goTab('settings')">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/></svg><span class="lbl">Réglages</span></button>
       </nav>
 
       <div [hidden]="tab() !== 'games'" class="pane">
         <div [hidden]="!!selected()" class="pane">
           @if (username()) { <app-whats-new /> }
-          <app-pgn-import [username]="username()" (pick)="openImported($event)" />
-          @if (games().length && (resumeGame() || missedCount())) {
-            <div class="resume">
-              @if (resumeGame(); as rg) {
-                <button (click)="openGame(rg)">↺ Reprendre le bilan contre <b>{{ opponentOf(rg) }}</b></button>
-              }
-              @if (missedCount(); as n) {
-                <button (click)="goTab('training')">🎯 {{ n }} exercice{{ n > 1 ? 's' : '' }} raté{{ n > 1 ? 's' : '' }} à revoir</button>
-              }
-            </div>
+          @if (games().length) {
+            <section class="goal" aria-labelledby="goal-title">
+              <div class="goal-head"><h2 id="goal-title">Objectif du jour</h2><span>{{ goalDone() }} / {{ dailyGoal }}</span></div>
+              <div class="goal-bar" role="progressbar" aria-label="Exercices réussis aujourd'hui" aria-valuemin="0"
+                   [attr.aria-valuemax]="dailyGoal" [attr.aria-valuenow]="goalDone()"><i [style.width.%]="goalDone() / dailyGoal * 100"></i></div>
+              <p>{{ goalText() }}</p>
+              <div class="resume">
+                @if (missedCount(); as n) {
+                  <button class="cta" (click)="goTab('training')">{{ n }} exercice{{ n > 1 ? 's' : '' }} à revoir</button>
+                } @else if (goalDone() < dailyGoal) {
+                  <button class="cta" (click)="goTab('training')">S'entraîner</button>
+                }
+                @if (resumeGame(); as rg) {
+                  <button class="soft" (click)="openGame(rg)">Reprendre le bilan contre <b>{{ opponentOf(rg) }}</b></button>
+                }
+              </div>
+            </section>
           }
+          <app-pgn-import [username]="username()" (pick)="openImported($event)" />
           @if (games().length) {
             @if (loading()) { <p class="sync" role="status">Actualisation des parties…</p> }
             <app-game-list [games]="games()" [username]="username()" [version]="listVersion()" [prefetching]="prefetch.running()"
@@ -164,72 +185,91 @@ type Tab = 'games' | 'training' | 'openings' | 'progress' | 'settings';
            overflow: hidden; color: var(--muted); font-size: .85rem; background: linear-gradient(var(--panel), transparent); pointer-events: none; }
     .ptr span { display: inline-block; font-size: 1.2rem; }
     .ptr span.ready { color: var(--accent); }
-    .resume { display: flex; gap: .4rem; flex-wrap: wrap; }
-    .resume button { flex: 1 1 auto; text-align: left; font-size: .9rem; background: var(--panel); border-color: var(--line); }
     .pane:not([hidden]) { animation: fade-up 180ms ease-out; }
     main { max-width: 1100px; margin: 0 auto; padding: 1.5rem 1rem 3rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
     .top { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
-    h1 { font-family: var(--serif); font-weight: 600; font-size: 1.8rem; margin: 0; display: flex; align-items: center; gap: .5rem; }
-    .ui-toggle { margin-left: .3rem; padding: .2rem .5rem; min-height: 0; font-size: 1rem; font-family: var(--sans); background: none; border-color: transparent; }
-    .logo { display: inline-grid; place-items: center; width: 2.2rem; height: 2.2rem; border-radius: 10px; background: var(--accent);
-            color: #1c2530; font-size: 1.6rem; line-height: 1; font-family: "DejaVu Sans", "Segoe UI Symbol", "Noto Sans Symbols 2", serif; }
-    .hero { background: linear-gradient(160deg, var(--panel), var(--ink)); border: 1px solid var(--line); border-radius: 12px;
-            padding: 1.1rem 1.1rem 1rem; display: grid; gap: .6rem; }
-    .hero h2 { margin: 0; font-family: var(--serif); font-weight: 600; font-size: 1.4rem; }
+    .brand { display: flex; align-items: center; gap: .5rem; }
+    h1 { font-size: 1.9rem; margin: 0; display: flex; align-items: center; gap: .6rem; }
+    .streak { display: inline-flex; align-items: center; gap: .3rem; height: 2.4rem; padding: 0 .75rem; border-radius: 14px;
+              background: var(--panel-2); color: var(--accent); font-weight: 700; }
+    .ui-toggle { padding: .2rem .6rem; min-height: 2.4rem; font-size: 1.05rem; font-family: var(--sans); background: none; box-shadow: none; border-color: transparent; }
+    .logo { display: inline-grid; place-items: center; width: 2.4rem; height: 2.4rem; border-radius: 14px; background: var(--pop); box-shadow: 0 3px 0 var(--pop-deep);
+            color: var(--on-pop); font-size: 1.6rem; line-height: 1; font-family: "DejaVu Sans", "Segoe UI Symbol", "Noto Sans Symbols 2", serif; }
+    /* Objectif du jour : la grande carte violette de l'accueil. */
+    .goal { background: var(--pop); color: var(--on-pop); border-radius: 24px; padding: 1.1rem; display: grid; gap: .7rem;
+            box-shadow: 0 6px 0 var(--pop-deep); margin-bottom: .4rem; }
+    .goal-head { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; }
+    .goal h2 { margin: 0; font-size: 1.3rem; }
+    .goal-head span { font-weight: 700; }
+    .goal-bar { height: 14px; border-radius: 999px; background: rgba(14, 11, 32, .35); overflow: hidden; }
+    .goal-bar i { display: block; height: 100%; min-width: 14px; border-radius: 999px; background: var(--gold); transition: width 400ms ease; }
+    .goal p { margin: 0; font-size: .95rem; }
+    .resume { display: flex; gap: .5rem; flex-wrap: wrap; }
+    .resume button { flex: 1 1 12rem; text-align: center; }
+    .resume .cta { background: #fff; color: #2a1d7a; font-weight: 800; box-shadow: 0 4px 0 #c9beff; min-height: 3rem; }
+    .resume .soft { background: rgba(14, 11, 32, .28); color: var(--on-pop); box-shadow: none; font-weight: 500; }
+    .hero { background: var(--panel); border-radius: 24px; box-shadow: 0 5px 0 var(--depth);
+            padding: 1.2rem; display: grid; gap: .7rem; }
+    .hero h2 { margin: 0; font-size: 1.5rem; }
     .hero p { margin: 0; }
-    .hero ul { margin: 0; padding-left: 1.1rem; display: grid; gap: .4rem; font-size: .92rem; }
-    .hint { color: var(--muted); font-size: .8rem; }
-    .skeleton { display: grid; gap: .4rem; }
-    .skeleton span { height: 3.6rem; border-radius: 6px; background: linear-gradient(90deg, var(--panel) 0%, var(--panel-2) 50%, var(--panel) 100%);
+    .hero ul { margin: 0; padding-left: 1.1rem; display: grid; gap: .4rem; font-size: .95rem; }
+    .hint { color: var(--muted); font-size: .82rem; }
+    .skeleton { display: grid; gap: .5rem; }
+    .skeleton span { height: 3.8rem; border-radius: var(--radius); background: linear-gradient(90deg, var(--panel) 0%, var(--panel-2) 50%, var(--panel) 100%);
                      background-size: 200% 100%; animation: shimmer 1.2s linear infinite; }
     @keyframes shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
     @media (prefers-reduced-motion: reduce) { .skeleton span { animation: none; } }
     .search { display: flex; gap: .5rem; }
-    .find { display: grid; gap: .35rem; justify-items: start; }
-    .src { display: flex; gap: .2rem; background: var(--panel); border-radius: 8px; padding: .15rem; }
-    .src button { background: transparent; border-color: transparent; border-radius: 6px; padding: .2rem .7rem; min-height: 36px; font-size: .85rem; }
-    .src button.on { background: var(--accent); border-color: var(--accent); color: #1c2530; font-weight: 600; }
-    input { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: .5rem .7rem; min-width: 14rem; }
-    .tabs { display: flex; gap: .25rem; background: var(--panel); border-radius: 10px; padding: .25rem; justify-self: start; }
-    .tabs button { background: transparent; border-color: transparent; border-radius: 8px; }
-    .tabs .set .ico { display: none; }
-    .tabs button.on { background: var(--accent); border-color: var(--accent); color: #1c2530; font-weight: 600; }
+    .find { display: grid; gap: .45rem; justify-items: start; }
+    .src { display: flex; gap: .2rem; background: var(--panel); border-radius: 14px; padding: .2rem; }
+    .src button { background: transparent; box-shadow: none; border-color: transparent; border-radius: 11px; padding: .2rem .8rem; min-height: 36px; font-size: .88rem; color: var(--muted); }
+    .src button.on { background: var(--panel-2); color: var(--chalk); font-weight: 700; box-shadow: 0 2px 0 var(--depth); }
+    input { padding: .55rem .8rem; min-width: 14rem; }
+    /* Onglets : barre en haut sur grand écran, barre du bas au pouce sur téléphone. */
+    .tabs { display: flex; gap: .3rem; background: var(--panel); border-radius: 18px; padding: .3rem; justify-self: start; }
+    .tabs button { position: relative; display: inline-flex; align-items: center; gap: .45rem; background: transparent; box-shadow: none;
+                   border: 2px solid transparent; border-radius: 14px; color: var(--muted); }
+    .tabs .short { display: none; }
+    .tabs svg { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+    .tabs button.on { background: var(--panel-2); border-color: var(--pop); color: var(--chalk); font-weight: 700; }
     .pane { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
     .pane[hidden] { display: none; }
-    .empty { background: var(--panel); border-radius: 8px; padding: 1rem; display: grid; gap: .7rem; max-width: 640px; }
-    .empty h2 { margin: 0; font-family: var(--serif); font-weight: 600; }
+    .empty { background: var(--panel); border-radius: 24px; box-shadow: 0 5px 0 var(--depth); padding: 1.2rem; display: grid; gap: .7rem; max-width: 640px; }
+    .empty h2 { margin: 0; }
     .empty p { margin: 0; }
-    .primary { background: var(--accent); border-color: var(--accent); color: #1c2530; font-weight: 600; }
     .reviewbar { display: flex; justify-content: space-between; gap: .4rem; align-items: center; }
-    .reviewbar .nav { display: flex; gap: .3rem; }
-    .reviewbar .nav button { font-size: .85rem; padding: .4rem .6rem; }
+    .reviewbar .nav { display: flex; gap: .4rem; }
+    .reviewbar .nav button { font-size: .85rem; padding: .4rem .7rem; }
     .reviewbar button { white-space: nowrap; }
     .muted { color: var(--muted); } .error { color: var(--blunder); }
-    .offline { color: var(--inaccuracy, #f0c15c); font-size: .9rem; }
-    .link { background: none; border: none; padding: 0 .2rem; min-height: 0; color: var(--accent-ink); text-decoration: underline; cursor: pointer; font: inherit; }
-    .h2h { margin: 0 0 .5rem; font-size: .85rem; color: var(--muted); } .h2h .w { color: var(--best); } .h2h .l { color: var(--blunder); } .h2h small { margin-left: .3rem; }
-    .badge-n { display: inline-block; margin-left: .25rem; min-width: 1.1rem; padding: 0 .25rem; border-radius: 999px; background: var(--blunder); color: #fff; font-size: .7rem; line-height: 1.1rem; font-weight: 700; vertical-align: .1em; }
+    .offline { color: var(--inaccuracy); font-size: .9rem; }
+    .link { background: none; box-shadow: none; border: none; padding: 0 .2rem; min-height: 0; color: var(--accent-ink); text-decoration: underline; cursor: pointer; font: inherit; }
+    .h2h { margin: 0 0 .5rem; font-size: .85rem; color: var(--muted); } .h2h .w { color: var(--win-ink); } .h2h .l { color: var(--loss-ink); } .h2h small { margin-left: .3rem; }
+    .badge-n { display: inline-block; margin-left: .1rem; min-width: 1.2rem; padding: 0 .3rem; border-radius: 999px; background: var(--accent); color: var(--on-accent);
+               font-size: .72rem; line-height: 1.2rem; font-weight: 800; }
     .sync { margin: 0; font-size: .82rem; color: var(--muted); }
-    @media (max-width: 600px) {
-      main { padding: .8rem .7rem 2rem; gap: .8rem; }
-      h1 { font-size: 1.4rem; }
-      .top { gap: .6rem; }
+    @media (max-width: 700px) {
+      main { padding: .9rem .8rem calc(6.5rem + env(safe-area-inset-bottom)); gap: .9rem; }
+      h1 { font-size: 1.45rem; }
+      .top { gap: .7rem; }
       .top .search { width: 100%; }
+      .find { width: 100%; }
       .search input { flex: 1; min-width: 0; }
-      .tabs { position: sticky; top: .3rem; z-index: 20; justify-self: stretch; box-shadow: 0 4px 12px rgba(0, 0, 0, .35); }
-      .logo { width: 1.8rem; height: 1.8rem; font-size: 1.2rem; border-radius: 8px; }
-      .tabs button { flex: 1 1 auto; min-width: 0; padding: .5rem .2rem; font-size: .88rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-      .reviewing .top .search { display: none; }
-      /* Cinq onglets sur un téléphone : Paramètres en icône */
-      .tabs button.set { flex: none; padding: .5rem .7rem; }
-      .tabs .set .lbl { display: none; }
-      .tabs .set .ico { display: inline; }
+      .logo { width: 2rem; height: 2rem; font-size: 1.3rem; border-radius: 11px; }
+      .reviewing .top .find { display: none; }
+      .tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; justify-self: stretch; border-radius: 0; padding: .4rem .4rem calc(.5rem + env(safe-area-inset-bottom));
+              display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .1rem; background: var(--ink); border-top: 2px solid var(--panel); }
+      .tabs button { flex-direction: column; gap: .2rem; padding: .35rem 0 .3rem; min-height: 3.5rem; font-size: .7rem; font-weight: 600; justify-content: center; }
+      .tabs .lbl { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .tabs svg { width: 24px; height: 24px; }
+      .tabs .long { display: none; } .tabs .short { display: inline; }
+      .tabs .badge-n { position: absolute; top: .15rem; left: calc(50% + .45rem); margin: 0; }
     }
     @media (max-width: 360px) {
-      .tabs button { font-size: .78rem; padding: .5rem .1rem; }
-      .reviewbar .nav button { font-size: .78rem; padding: .35rem .4rem; }
+      .reviewbar .nav button { font-size: .78rem; padding: .35rem .45rem; }
       .reviewbar .l { display: none; }
       h1 { font-size: 1.25rem; }
+      .tabs button { font-size: .64rem; }
     }
   `],
 })
@@ -253,6 +293,16 @@ export class AppComponent {
   /** Applique le thème d'échiquier mémorisé dès le lancement. */
   private boardTheme = inject(BoardThemeService);
   ui = inject(UiThemeService);
+  streak = inject(StreakService);
+  /** Objectif du jour : exercices réussis (problèmes, problème du jour, « retrouve un meilleur coup »). */
+  readonly dailyGoal = 3;
+  goalDone = computed(() => Math.min(this.streak.today(), this.dailyGoal));
+  goalText = computed(() => {
+    const left = this.dailyGoal - this.goalDone();
+    if (!left) return 'Objectif atteint, bravo ! Reviens demain pour prolonger ta série.';
+    if (!this.streak.today() && this.streak.streak()) return `Réussis un exercice aujourd'hui pour garder ta série de ${this.streak.streak()} jour${this.streak.streak() > 1 ? 's' : ''}.`;
+    return `Encore ${left} exercice${left > 1 ? 's' : ''} réussi${left > 1 ? 's' : ''} pour atteindre ton objectif.`;
+  });
   uiIcon = computed(() => ({ auto: '◐', light: '☀︎', dark: '☾' })[this.ui.mode()]);
   uiLabel = computed(() => `Apparence : ${({ auto: 'selon le téléphone', light: 'claire', dark: 'sombre' })[this.ui.mode()]} (toucher pour changer)`);
 

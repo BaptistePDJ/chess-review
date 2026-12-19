@@ -60,14 +60,13 @@ type State = 'thinking' | 'play' | 'done';
     }
   `,
   styles: [`
-    .card { background: var(--panel); border-radius: 8px; padding: 1rem; display: grid; gap: .6rem; max-width: 640px; margin-top: 1rem; }
+    .card { background: var(--panel); box-shadow: 0 4px 0 var(--depth); border-radius: var(--radius); padding: 1rem; display: grid; gap: .6rem; max-width: 640px; margin-top: 1rem; }
     .head { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
     h3 { margin: 0; font-family: var(--serif); font-weight: 600; }
     .goal { margin: 0; display: grid; gap: .15rem; }
     .board { max-width: 420px; width: 100%; }
     .status { margin: 0; font-weight: 600; min-height: 1.4em; } .ok { color: var(--best); } .ko { color: var(--blunder); }
     .actions { display: flex; gap: .5rem; flex-wrap: wrap; }
-    .primary { background: var(--accent); border-color: var(--accent); color: #1c2530; font-weight: 600; }
     ul { list-style: none; margin: 0; padding: 0; display: grid; gap: .4rem; }
     .pos { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: .5rem; text-align: left; }
     .pos span { display: grid; gap: .1rem; } .pos small { font-size: .8rem; }

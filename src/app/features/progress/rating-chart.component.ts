@@ -90,12 +90,12 @@ interface Pt { rating: number; date: number; opponent: string; x: number; y: num
     }
   `,
   styles: [`
-    .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: .8rem; display: grid; gap: .4rem; min-width: 0; }
+    .card { background: var(--panel); box-shadow: 0 4px 0 var(--depth); border: 1px solid var(--line); border-radius: var(--radius); padding: .8rem; display: grid; gap: .4rem; min-width: 0; }
     .head { display: flex; align-items: center; justify-content: space-between; gap: .5rem; flex-wrap: wrap; }
     h3 { margin: 0; font-size: .95rem; }
     .seg { display: flex; gap: .25rem; flex-wrap: wrap; }
     .seg button { padding: .15rem .55rem; font-size: .78rem; min-height: 0; }
-    .seg button.on { background: var(--accent); border-color: var(--accent); color: #11161d; font-weight: 600; }
+    .seg button.on { background: var(--pop); border-color: var(--pop); color: var(--on-pop); box-shadow: 0 2px 0 var(--pop-deep); font-weight: 600; }
     .sum { margin: 0; display: flex; align-items: baseline; gap: .5rem; flex-wrap: wrap; }
     .sum strong { font-size: 1.4rem; }
     :host { display: grid; gap: 1rem; }

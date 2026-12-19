@@ -195,22 +195,22 @@ function shuffle<T>(a: T[]): T[] {
     }
   `,
   styles: [`
-    .faults { display: grid; gap: .35rem; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: .7rem .8rem; }
+    .faults { display: grid; gap: .35rem; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: .7rem .8rem; }
     .faults h3 { margin: 0 0 .2rem; font-size: .95rem; } .faults h3 small { font-weight: 400; font-size: .75rem; }
-    .fault { width: 100%; text-align: left; background: none; border-color: transparent; padding: .25rem .3rem; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 6rem) 2.8rem; gap: .5rem; align-items: center; font-size: .82rem; }
+    .fault { width: 100%; text-align: left; background: none; box-shadow: none; border-color: transparent; padding: .25rem .3rem; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 6rem) 2.8rem; gap: .5rem; align-items: center; font-size: .82rem; }
     .fault b { text-align: right; }
     .fbar { height: .55rem; background: var(--panel-2); border-radius: 4px; overflow: hidden; }
     .fbar i { display: block; height: 100%; background: var(--mistake, #e58f2a); border-radius: 4px; }
     .streak { margin: 0 0 .4rem; font-size: .9rem; color: var(--muted); } .streak b { color: var(--accent-ink); font-size: 1.05rem; }
     :host { display: block; }
     app-daily-puzzle { display: block; margin-top: 1rem; }
-    .card { background: var(--panel); border-radius: 8px; padding: 1rem; display: grid; gap: .7rem; align-content: start; }
+    .card { background: var(--panel); box-shadow: 0 4px 0 var(--depth); border-radius: var(--radius); padding: 1rem; display: grid; gap: .7rem; align-content: start; }
     .intro { max-width: 640px; }
     h2, h3 { margin: 0; font-family: var(--serif); font-weight: 600; }
     p, ul { margin: 0; }
     ul { padding-left: 1.2rem; display: grid; gap: .3rem; }
     .review-box { display: flex; gap: .6rem; align-items: center; justify-content: space-between; flex-wrap: wrap;
-                  border: 1px dashed var(--line); border-radius: 8px; padding: .6rem .8rem; }
+                  border: 1px dashed var(--line); border-radius: 14px; padding: .6rem .8rem; }
     .muted, .ctx { color: var(--muted); font-size: .9rem; }
     .line { font-size: .88rem; } .line { font-family: ui-monospace, Menlo, Consolas, monospace; }
     .line .muted { font-family: var(--sans); }
@@ -220,9 +220,7 @@ function shuffle<T>(a: T[]): T[] {
     .played { color: var(--muted); font-size: .9rem; }
     .error { color: var(--blunder); }
     .seg { display: flex; gap: .4rem; flex-wrap: wrap; }
-    .seg button.on { background: var(--accent); border-color: var(--accent); color: #1c2530; font-weight: 600; }
-    .primary { background: var(--accent); border-color: var(--accent); color: #1c2530; font-weight: 600; }
-    .primary:hover:not(:disabled) { background: #f1d386; }
+    .seg button.on { background: var(--pop); border-color: var(--pop); color: var(--on-pop); box-shadow: 0 2px 0 var(--pop-deep); font-weight: 600; }
     .actions { display: flex; gap: .5rem; flex-wrap: wrap; margin-top: .3rem; }
     progress { width: 100%; accent-color: var(--accent); }
     .layout { display: grid; grid-template-columns: minmax(0, 560px) minmax(280px, 1fr); gap: 1.5rem; align-items: start; }

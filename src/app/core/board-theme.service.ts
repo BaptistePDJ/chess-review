@@ -1,6 +1,7 @@
 import { Injectable, signal } from '@angular/core';
 
 export const BOARD_THEMES = [
+  { id: 'violet', label: 'Violet' },
   { id: 'wood', label: 'Bois' },
   { id: 'green', label: 'Vert' },
   { id: 'blue', label: 'Bleu' },
@@ -39,9 +40,9 @@ export class BoardThemeService {
   private read(): BoardTheme {
     try {
       const v = localStorage.getItem(KEY);
-      return BOARD_THEMES.some((t) => t.id === v) ? (v as BoardTheme) : 'wood';
+      return BOARD_THEMES.some((t) => t.id === v) ? (v as BoardTheme) : 'violet';
     } catch {
-      return 'wood';
+      return 'violet';
     }
   }
 }
@@ -85,7 +86,7 @@ export class UiThemeService {
     const light = this.isLight();
     body.classList.toggle('ui-light', light);
     document.documentElement.classList.toggle('ui-light', light);
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', light ? '#f4f1ea' : '#1c2530');
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', light ? '#f4f1ff' : '#14112a');
   }
 
   private read(): UiTheme {

@@ -35,16 +35,15 @@ const PREFIX = 'chess-review:';
     </details>
   `,
   styles: [`
-    .card { background: var(--panel); border-radius: 8px; padding: .8rem 1rem; display: block; }
+    .card { background: var(--panel); box-shadow: 0 4px 0 var(--depth); border-radius: var(--radius); padding: .8rem 1rem; display: block; }
     details[open] { display: grid; gap: .6rem; }
     summary { cursor: pointer; font-weight: 600; }
     .hint { color: var(--muted); font-size: .85rem; margin: 0; }
     .row { display: flex; gap: .5rem; flex-wrap: wrap; }
-    textarea { width: 100%; background: var(--ink); color: inherit; border: 1px solid var(--line); border-radius: 6px; padding: .5rem; font: .8rem/1.3 monospace; resize: vertical; }
-    .file { display: inline-flex; align-items: center; padding: .5rem .9rem; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); cursor: pointer; }
+    textarea { width: 100%; background: var(--ink); color: inherit; border: 1px solid var(--line); border-radius: 12px; padding: .5rem; font: .8rem/1.3 monospace; resize: vertical; }
+    .file { display: inline-flex; align-items: center; padding: .5rem .9rem; border: 1px solid var(--line); border-radius: 12px; background: var(--panel-2); cursor: pointer; }
     .file input { display: none; }
     .msg { margin: 0; color: var(--best); } .msg.err { color: var(--blunder); }
-    .primary { background: var(--accent); border-color: var(--accent); color: #1c2530; font-weight: 600; }
     .more { display: grid; gap: .5rem; } .more summary { font-weight: 400; color: var(--muted); font-size: .85rem; }
   `],
 })

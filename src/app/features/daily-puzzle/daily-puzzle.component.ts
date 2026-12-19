@@ -52,7 +52,7 @@ interface Step {
     }
   `,
   styles: [`
-    .card { background: var(--panel); border-radius: 8px; padding: 1rem; display: grid; gap: .6rem; max-width: 640px; }
+    .card { background: var(--panel); box-shadow: 0 4px 0 var(--depth); border-radius: var(--radius); padding: 1rem; display: grid; gap: .6rem; max-width: 640px; }
     .head { display: flex; justify-content: space-between; align-items: baseline; }
     h3 { margin: 0; font-family: var(--serif); font-weight: 600; }
     a { color: var(--muted); font-size: .8rem; }
@@ -60,7 +60,7 @@ interface Step {
     .board { max-width: 420px; width: 100%; }
     .status { margin: 0; font-weight: 600; } .ok { color: var(--best); } .ko { color: var(--blunder); }
     .actions { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
-    .primary { background: var(--accent); border-color: var(--accent); color: #1c2530; font-weight: 600; justify-self: start; }
+    .primary { justify-self: start; }
     .sol { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .85rem; }
   `],
 })

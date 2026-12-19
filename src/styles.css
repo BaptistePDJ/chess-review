@@ -1,25 +1,34 @@
+/* Thème « Arcade » : nuit violette, accent orange, boutons épais qui s'enfoncent. */
 :root {
-  --ink: #1c2530;
-  --panel: #263241;
-  --panel-2: #2f3d4f;
-  --line: #3b4a5e;
-  --chalk: #eceff3;
-  --muted: #a3b0c0;
-  --win-ink: #8cc276;
-  --loss-ink: #f08a80;
-  --accent: #e9c46a;
-  --accent-ink: #e9c46a;
-  --brilliant: #2ec4b6;
-  --great: #5b9bd5;
-  --best: #7fb069;
-  --excellent: #a9c97e;
-  --good: #8fa3b8;
-  --book: #a88b6a;
-  --inaccuracy: #f2c14e;
-  --mistake: #e8893a;
-  --blunder: #d1453b;
-  --serif: 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
-  --sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --ink: #14112a;
+  --panel: #221d42;
+  --panel-2: #2a2350;
+  --line: #3a3168;
+  --depth: #0e0b20;
+  --chalk: #f4f1ff;
+  --muted: #b4aed6;
+  --win-ink: #6ee7a8;
+  --loss-ink: #ff8a7a;
+  --accent: #ff8a57;
+  --accent-deep: #c85a2a;
+  --on-accent: #2a1206;
+  --accent-ink: #ff9d70;
+  --pop: #7c5cff;
+  --pop-deep: #5a3fd6;
+  --on-pop: #ffffff;
+  --gold: #ffd25a;
+  --brilliant: #3dd9c1;
+  --great: #7fa8ff;
+  --best: #6ee7a8;
+  --excellent: #a8e07a;
+  --good: #a49dd0;
+  --book: #c4a27a;
+  --inaccuracy: #ffd25a;
+  --mistake: #ff9a4d;
+  --blunder: #ff5a6e;
+  --radius: 18px;
+  --serif: 'Bricolage Grotesque', 'DM Sans', system-ui, sans-serif;
+  --sans: 'DM Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; background: var(--ink); color: var(--chalk); font-family: var(--sans); overflow-x: clip; }
@@ -27,26 +36,35 @@ html { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent;
 body { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
 [hidden] { display: none !important; }
 button, input, select { font: inherit; color: inherit; }
+h1, h2, h3 { font-family: var(--serif); font-weight: 800; letter-spacing: -.01em; }
 button {
-  background: var(--panel-2); border: 1px solid var(--line); border-radius: 6px;
-  padding: .5rem .9rem; cursor: pointer;
+  background: var(--panel-2); border: 1px solid transparent; border-radius: 14px;
+  padding: .55rem 1rem; cursor: pointer; font-weight: 600;
+  box-shadow: 0 3px 0 var(--depth);
 }
-button:hover:not(:disabled) { background: var(--line); }
-button { transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease, transform 80ms ease; }
-button:active:not(:disabled) { transform: scale(.97); }
+button:hover:not(:disabled) { filter: brightness(1.12); }
+button { transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease, transform 80ms ease, box-shadow 80ms ease; }
+button:active:not(:disabled) { transform: translateY(2px); box-shadow: 0 1px 0 var(--depth); }
+/* Bouton principal : orange, avec son ombre colorée. */
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 700; box-shadow: 0 3px 0 var(--accent-deep); }
+button.primary:active:not(:disabled) { box-shadow: 0 1px 0 var(--accent-deep); }
+input, select, textarea { background: var(--panel); border: 2px solid var(--line); border-radius: 14px; color: var(--chalk); }
+input:focus, select:focus, textarea:focus { border-color: var(--pop); outline: none; }
+::placeholder { color: var(--muted); opacity: 1; }
 /* Apparition douce des écrans et des cartes. */
 @keyframes fade-up { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @keyframes pop-in { from { opacity: 0; transform: scale(.85); } to { opacity: 1; transform: none; } }
 button:disabled { opacity: .45; cursor: default; }
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-/* Apparence claire (réglage ☀ dans l'en-tête). Courbe, barre d'évaluation et échiquier gardent leurs couleurs. */
+:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+/* Apparence claire (réglage ☀ dans l'en-tête) : lavande. Courbe, barre d'évaluation et échiquier gardent leurs couleurs. */
 html.ui-light, body.ui-light {
-  --win-ink: #3a7329; --loss-ink: #b0352c;
-  --ink: #f4f1ea; --panel: #ffffff; --panel-2: #ebe6db; --line: #d3ccbd; --chalk: #1f2933; --muted: #5d6877;
-  --accent: #e2b04a; --accent-ink: #8a5d00; --good: #6c7f94; --excellent: #6f9a3e; --best: #4f8f3a; --inaccuracy: #d9a21b;
+  --win-ink: #1e7f4c; --loss-ink: #b8323f;
+  --ink: #f4f1ff; --panel: #ffffff; --panel-2: #ebe6ff; --line: #d6cdf6; --depth: #cbc1ef; --chalk: #1d1840; --muted: #5e5785;
+  --accent: #ff7a45; --accent-deep: #c9521f; --on-accent: #2a1206; --accent-ink: #b4471a;
+  --pop: #6a48f0; --pop-deep: #4b2ec8; --gold: #9a6400;
+  --good: #7a72a8; --excellent: #5f9a2e; --best: #2e9a5e; --inaccuracy: #e0a400; --mistake: #e57a22; --blunder: #d93a4c;
   color-scheme: light;
 }
-body.ui-light button:hover:not(:disabled) { background: var(--line); }
 
 /* Écrans tactiles : cibles plus grandes, pas de zoom automatique sur les champs. */
 @media (pointer: coarse) {
@@ -74,6 +92,8 @@ body.board-blue cg-board { background-color: #dee3e6; background-image: url('dat
 body.board-blue { --sq-light: #dee3e6; --sq-dark: #8ca2ad; }
 body.board-slate cg-board { background-color: #c8cfd8; background-image: url('data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA4IDgiIHNoYXBlLXJlbmRlcmluZz0iY3Jpc3BFZGdlcyI+PHJlY3Qgd2lkdGg9IjgiIGhlaWdodD0iOCIgZmlsbD0iI2M4Y2ZkOCIvPjxyZWN0IHg9IjEiIHk9IjAiIHdpZHRoPSIxIiBoZWlnaHQ9IjEiIGZpbGw9IiM2ZjdmOTQiLz48cmVjdCB4PSIzIiB5PSIwIiB3aWR0aD0iMSIgaGVpZ2h0PSIxIiBmaWxsPSIjNmY3Zjk0Ii8+PHJlY3QgeD0iNSIgeT0iMCIgd2lkdGg9IjEiIGhlaWdodD0iMSIgZmlsbD0iIzZmN2Y5NCIvPjxyZWN0IHg9IjciIHk9IjAiIHdpZHRoPSIxIiBoZWlnaHQ9IjEiIGZpbGw9IiM2ZjdmOTQiLz48cmVjdCB4PSIwIiB5PSIxIiB3aWR0aD0iMSIgaGVpZ2h0PSIxIiBmaWxsPSIjNmY3Zjk0Ii8+PHJlY3QgeD0iMiIgeT0iMSIgd2lkdGg9IjEiIGhlaWdodD0iMSIgZmlsbD0iIzZmN2Y5NCIvPjxyZWN0IHg9IjQiIHk9IjEiIHdpZHRoPSIxIiBoZWlnaHQ9IjEiIGZpbGw9IiM2ZjdmOTQiLz48cmVjdCB4PSI2IiB5PSIxIiB3aWR0aD0iMSIgaGVpZ2h0PSIxIiBmaWxsPSIjNmY3Zjk0Ii8+PHJlY3QgeD0iMSIgeT0iMiIgd2lkdGg9IjEiIGhlaWdodD0iMSIgZmlsbD0iIzZmN2Y5NCIvPjxyZWN0IHg9IjMiIHk9IjIiIHdpZHRoPSIxIiBoZWlnaHQ9IjEiIGZpbGw9IiM2ZjdmOTQiLz48cmVjdCB4PSI1IiB5PSIyIiB3aWR0aD0iMSIgaGVpZ2h0PSIxIiBmaWxsPSIjNmY3Zjk0Ii8+PHJlY3QgeD0iNyIgeT0iMiIgd2lkdGg9IjEiIGhlaWdodD0iMSIgZmlsbD0iIzZmN2Y5NCIvPjxyZWN0IHg9IjAiIHk9IjMiIHdpZHRoPSIxIiBoZWlnaHQ9IjEiIGZpbGw9IiM2ZjdmOTQiLz48cmVjdCB4PSIyIiB5PSIzIiB3aWR0aD0iMSIgaGVpZ2h0PSIxIiBmaWxsPSIjNmY3Zjk0Ii8+PHJlY3QgeD0iNCIgeT0iMyIgd2lkdGg9IjEiIGhlaWdodD0iMSIgZmlsbD0iIzZmN2Y5NCIvPjxyZWN0IHg9IjYiIHk9IjMiIHdpZHRoPSIxIiBoZWlnaHQ9IjEiIGZpbGw9IiM2ZjdmOTQiLz48cmVjdCB4PSIxIiB5PSI0IiB3aWR0aD0iMSIgaGVpZ2h0PSIxIiBmaWxsPSIjNmY3Zjk0Ii8+PHJlY3QgeD0iMyIgeT0iNCIgd2lkdGg9IjEiIGhlaWdodD0iMSIgZmlsbD0iIzZmN2Y5NCIvPjxyZWN0IHg9IjUiIHk9IjQiIHdpZHRoPSIxIiBoZWlnaHQ9IjEiIGZpbGw9IiM2ZjdmOTQiLz48cmVjdCB4PSI3IiB5PSI0IiB3aWR0aD0iMSIgaGVpZ2h0PSIxIiBmaWxsPSIjNmY3Zjk0Ii8+PHJlY3QgeD0iMCIgeT0iNSIgd2lkdGg9IjEiIGhlaWdodD0iMSIgZmlsbD0iIzZmN2Y5NCIvPjxyZWN0IHg9IjIiIHk9IjUiIHdpZHRoPSIxIiBoZWlnaHQ9IjEiIGZpbGw9IiM2ZjdmOTQiLz48cmVjdCB4PSI0IiB5PSI1IiB3aWR0aD0iMSIgaGVpZ2h0PSIxIiBmaWxsPSIjNmY3Zjk0Ii8+PHJlY3QgeD0iNiIgeT0iNSIgd2lkdGg9IjEiIGhlaWdodD0iMSIgZmlsbD0iIzZmN2Y5NCIvPjxyZWN0IHg9IjEiIHk9IjYiIHdpZHRoPSIxIiBoZWlnaHQ9IjEiIGZpbGw9IiM2ZjdmOTQiLz48cmVjdCB4PSIzIiB5PSI2IiB3aWR0aD0iMSIgaGVpZ2h0PSIxIiBmaWxsPSIjNmY3Zjk0Ii8+PHJlY3QgeD0iNSIgeT0iNiIgd2lkdGg9IjEiIGhlaWdodD0iMSIgZmlsbD0iIzZmN2Y5NCIvPjxyZWN0IHg9IjciIHk9IjYiIHdpZHRoPSIxIiBoZWlnaHQ9IjEiIGZpbGw9IiM2ZjdmOTQiLz48cmVjdCB4PSIwIiB5PSI3IiB3aWR0aD0iMSIgaGVpZ2h0PSIxIiBmaWxsPSIjNmY3Zjk0Ii8+PHJlY3QgeD0iMiIgeT0iNyIgd2lkdGg9IjEiIGhlaWdodD0iMSIgZmlsbD0iIzZmN2Y5NCIvPjxyZWN0IHg9IjQiIHk9IjciIHdpZHRoPSIxIiBoZWlnaHQ9IjEiIGZpbGw9IiM2ZjdmOTQiLz48cmVjdCB4PSI2IiB5PSI3IiB3aWR0aD0iMSIgaGVpZ2h0PSIxIiBmaWxsPSIjNmY3Zjk0Ii8+PC9zdmc+'); }
 body.board-slate { --sq-light: #c8cfd8; --sq-dark: #6f7f94; }
+body.board-violet cg-board { background-color: #ede7ff; background-image: url('data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA4IDgiIHNoYXBlLXJlbmRlcmluZz0iY3Jpc3BFZGdlcyI+PHJlY3Qgd2lkdGg9IjgiIGhlaWdodD0iOCIgZmlsbD0iI2VkZTdmZiIvPjxyZWN0IHg9IjEiIHk9IjAiIHdpZHRoPSIxIiBoZWlnaHQ9IjEiIGZpbGw9IiM4Zjc4ZTAiLz48cmVjdCB4PSIzIiB5PSIwIiB3aWR0aD0iMSIgaGVpZ2h0PSIxIiBmaWxsPSIjOGY3OGUwIi8+PHJlY3QgeD0iNSIgeT0iMCIgd2lkdGg9IjEiIGhlaWdodD0iMSIgZmlsbD0iIzhmNzhlMCIvPjxyZWN0IHg9IjciIHk9IjAiIHdpZHRoPSIxIiBoZWlnaHQ9IjEiIGZpbGw9IiM4Zjc4ZTAiLz48cmVjdCB4PSIwIiB5PSIxIiB3aWR0aD0iMSIgaGVpZ2h0PSIxIiBmaWxsPSIjOGY3OGUwIi8+PHJlY3QgeD0iMiIgeT0iMSIgd2lkdGg9IjEiIGhlaWdodD0iMSIgZmlsbD0iIzhmNzhlMCIvPjxyZWN0IHg9IjQiIHk9IjEiIHdpZHRoPSIxIiBoZWlnaHQ9IjEiIGZpbGw9IiM4Zjc4ZTAiLz48cmVjdCB4PSI2IiB5PSIxIiB3aWR0aD0iMSIgaGVpZ2h0PSIxIiBmaWxsPSIjOGY3OGUwIi8+PHJlY3QgeD0iMSIgeT0iMiIgd2lkdGg9IjEiIGhlaWdodD0iMSIgZmlsbD0iIzhmNzhlMCIvPjxyZWN0IHg9IjMiIHk9IjIiIHdpZHRoPSIxIiBoZWlnaHQ9IjEiIGZpbGw9IiM4Zjc4ZTAiLz48cmVjdCB4PSI1IiB5PSIyIiB3aWR0aD0iMSIgaGVpZ2h0PSIxIiBmaWxsPSIjOGY3OGUwIi8+PHJlY3QgeD0iNyIgeT0iMiIgd2lkdGg9IjEiIGhlaWdodD0iMSIgZmlsbD0iIzhmNzhlMCIvPjxyZWN0IHg9IjAiIHk9IjMiIHdpZHRoPSIxIiBoZWlnaHQ9IjEiIGZpbGw9IiM4Zjc4ZTAiLz48cmVjdCB4PSIyIiB5PSIzIiB3aWR0aD0iMSIgaGVpZ2h0PSIxIiBmaWxsPSIjOGY3OGUwIi8+PHJlY3QgeD0iNCIgeT0iMyIgd2lkdGg9IjEiIGhlaWdodD0iMSIgZmlsbD0iIzhmNzhlMCIvPjxyZWN0IHg9IjYiIHk9IjMiIHdpZHRoPSIxIiBoZWlnaHQ9IjEiIGZpbGw9IiM4Zjc4ZTAiLz48cmVjdCB4PSIxIiB5PSI0IiB3aWR0aD0iMSIgaGVpZ2h0PSIxIiBmaWxsPSIjOGY3OGUwIi8+PHJlY3QgeD0iMyIgeT0iNCIgd2lkdGg9IjEiIGhlaWdodD0iMSIgZmlsbD0iIzhmNzhlMCIvPjxyZWN0IHg9IjUiIHk9IjQiIHdpZHRoPSIxIiBoZWlnaHQ9IjEiIGZpbGw9IiM4Zjc4ZTAiLz48cmVjdCB4PSI3IiB5PSI0IiB3aWR0aD0iMSIgaGVpZ2h0PSIxIiBmaWxsPSIjOGY3OGUwIi8+PHJlY3QgeD0iMCIgeT0iNSIgd2lkdGg9IjEiIGhlaWdodD0iMSIgZmlsbD0iIzhmNzhlMCIvPjxyZWN0IHg9IjIiIHk9IjUiIHdpZHRoPSIxIiBoZWlnaHQ9IjEiIGZpbGw9IiM4Zjc4ZTAiLz48cmVjdCB4PSI0IiB5PSI1IiB3aWR0aD0iMSIgaGVpZ2h0PSIxIiBmaWxsPSIjOGY3OGUwIi8+PHJlY3QgeD0iNiIgeT0iNSIgd2lkdGg9IjEiIGhlaWdodD0iMSIgZmlsbD0iIzhmNzhlMCIvPjxyZWN0IHg9IjEiIHk9IjYiIHdpZHRoPSIxIiBoZWlnaHQ9IjEiIGZpbGw9IiM4Zjc4ZTAiLz48cmVjdCB4PSIzIiB5PSI2IiB3aWR0aD0iMSIgaGVpZ2h0PSIxIiBmaWxsPSIjOGY3OGUwIi8+PHJlY3QgeD0iNSIgeT0iNiIgd2lkdGg9IjEiIGhlaWdodD0iMSIgZmlsbD0iIzhmNzhlMCIvPjxyZWN0IHg9IjciIHk9IjYiIHdpZHRoPSIxIiBoZWlnaHQ9IjEiIGZpbGw9IiM4Zjc4ZTAiLz48cmVjdCB4PSIwIiB5PSI3IiB3aWR0aD0iMSIgaGVpZ2h0PSIxIiBmaWxsPSIjOGY3OGUwIi8+PHJlY3QgeD0iMiIgeT0iNyIgd2lkdGg9IjEiIGhlaWdodD0iMSIgZmlsbD0iIzhmNzhlMCIvPjxyZWN0IHg9IjQiIHk9IjciIHdpZHRoPSIxIiBoZWlnaHQ9IjEiIGZpbGw9IiM4Zjc4ZTAiLz48cmVjdCB4PSI2IiB5PSI3IiB3aWR0aD0iMSIgaGVpZ2h0PSIxIiBmaWxsPSIjOGY3OGUwIi8+PC9zdmc+'); }
+body.board-violet { --sq-light: #ede7ff; --sq-dark: #8f78e0; }
 
 /* Mouvement réduit (réglage d'accessibilité du téléphone) : pas d'animations ni de défilements animés. */
 @media (prefers-reduced-motion: reduce) {
@@ -82,3 +102,8 @@ body.board-slate { --sq-light: #c8cfd8; --sq-dark: #6f7f94; }
 
 /* Texte réservé aux lecteurs d'écran. */
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+/* Échiquier violet : dernier coup et case choisie en doré, assortis au thème. */
+body.board-violet cg-board square.last-move { background-color: rgba(255, 210, 90, .55); }
+body.board-violet cg-board square.selected { background-color: rgba(255, 138, 87, .55); }
+body.board-violet cg-board square.move-dest { background: radial-gradient(rgba(42, 18, 6, .45) 22%, transparent 0); }

@@ -28,13 +28,13 @@ const VERSION = '2026-12-17b';
     }
   `,
   styles: [`
-    .news { background: linear-gradient(160deg, var(--panel), var(--panel-2)); border: 1px solid var(--accent); border-radius: 12px;
+    .news { background: linear-gradient(160deg, var(--panel), var(--panel-2)); border: 1px solid var(--accent); border-radius: var(--radius);
             padding: .9rem 1rem; display: grid; gap: .5rem; animation: fade-up 250ms ease-out; }
     header { display: flex; justify-content: space-between; align-items: center; }
     h2 { margin: 0; font-family: var(--serif); font-weight: 600; font-size: 1.2rem; }
-    .x { background: none; border-color: transparent; }
+    .x { background: none; box-shadow: none; border-color: transparent; }
     ul { margin: 0; padding-left: 1.1rem; display: grid; gap: .3rem; font-size: .9rem; }
-    .ok { justify-self: start; background: var(--accent); border-color: var(--accent); color: #1c2530; font-weight: 600; }
+    .ok { justify-self: start; background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
   `],
 })
 export class WhatsNewComponent {

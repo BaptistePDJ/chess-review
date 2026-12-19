@@ -10,14 +10,14 @@ export interface GraphMark { ply: number; cls: string; mine: boolean }
     <div class="wrap" tabindex="0" role="slider" [attr.aria-label]="label()" aria-valuemin="0" [attr.aria-valuemax]="points().length - 1"
          [attr.aria-valuenow]="current()" (keydown)="key($event)" (pointerdown)="down($event)" (pointermove)="move($event)" (pointerup)="up($event)" (pointercancel)="up($event)">
       <svg viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true">
-        <rect width="100" height="40" fill="#141b24" />
-        <polygon [attr.points]="area()" fill="#e9edf2" />
-        <line x1="0" x2="100" y1="20" y2="20" stroke="#6b7c92" stroke-width="1" vector-effect="non-scaling-stroke" />
+        <rect width="100" height="40" fill="#0e0b20" />
+        <polygon [attr.points]="area()" fill="#f4f1ff" />
+        <line x1="0" x2="100" y1="20" y2="20" stroke="#5e5785" stroke-width="1" vector-effect="non-scaling-stroke" />
         @for (b of bounds(); track b.ply) {
-          <line [attr.x1]="b.x" [attr.x2]="b.x" y1="0" y2="40" stroke="#6b7c92" stroke-width="1" stroke-dasharray="3 3"
+          <line [attr.x1]="b.x" [attr.x2]="b.x" y1="0" y2="40" stroke="#5e5785" stroke-width="1" stroke-dasharray="3 3"
                 vector-effect="non-scaling-stroke" />
         }
-        <line [attr.x1]="cursorX()" [attr.x2]="cursorX()" y1="0" y2="40" stroke="#e9c46a" stroke-width="2"
+        <line [attr.x1]="cursorX()" [attr.x2]="cursorX()" y1="0" y2="40" stroke="#ffd25a" stroke-width="2"
               vector-effect="non-scaling-stroke" />
       </svg>
       @for (b of bounds(); track b.ply) {
@@ -33,10 +33,10 @@ export interface GraphMark { ply: number; cls: string; mine: boolean }
     .wrap:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
     .wrap { position: relative; touch-action: pan-y; cursor: pointer; user-select: none; }
     svg { display: block; width: 100%; height: 90px; border-radius: 6px; }
-    .phase { position: absolute; top: 3px; margin-left: 3px; font-size: .62rem; line-height: 1.3; color: #c9d3df; pointer-events: none;
+    .phase { position: absolute; top: 3px; margin-left: 3px; font-size: .62rem; line-height: 1.3; color: #c9beff; pointer-events: none;
              background: rgba(20, 27, 36, .8); padding: 0 .25rem; border-radius: 3px; white-space: nowrap; }
     .mk { position: absolute; width: 7px; height: 7px; margin: -3.5px 0 0 -3.5px; border-radius: 50%; pointer-events: none;
-          box-shadow: 0 0 0 1.5px #141b24; opacity: .55; }
+          box-shadow: 0 0 0 1.5px #0e0b20; opacity: .55; }
     .mk.mine { width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; opacity: 1; }
     .mk.blunder { background: var(--blunder); } .mk.mistake { background: var(--mistake); } .mk.inaccuracy { background: var(--inaccuracy); }
     .mk.brilliant { background: var(--brilliant, #26c2a3); } .mk.great { background: var(--great, #5c8bb0); }

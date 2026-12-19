@@ -18,7 +18,7 @@ import { planFor } from '../../core/opening-plans';
     }
   `,
   styles: [`
-    .plan { background: var(--panel); border-radius: 8px; padding: .55rem .8rem; font-size: .9rem; }
+    .plan { background: var(--panel); border-radius: var(--radius); padding: .55rem .8rem; font-size: .9rem; }
     summary { cursor: pointer; font-weight: 600; min-height: 32px; display: flex; align-items: center; }
     .st { margin: .3rem 0; color: var(--muted); }
     .who { margin: .5rem 0 .15rem; font-weight: 600; font-size: .85rem; }

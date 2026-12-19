@@ -277,23 +277,23 @@ function mainFrom(node: BookNode): string[] {
   `,
   styles: [`
     :host { display: block; }
-    .card { background: var(--panel); border-radius: 8px; padding: 1rem; display: grid; gap: .7rem; align-content: start; }
+    .card { background: var(--panel); box-shadow: 0 4px 0 var(--depth); border-radius: var(--radius); padding: 1rem; display: grid; gap: .7rem; align-content: start; }
     .intro { max-width: 680px; }
     h2, h3 { margin: 0; font-family: var(--serif); font-weight: 600; }
     p, ul { margin: 0; } ul { padding-left: 1.2rem; display: grid; gap: .3rem; }
     .muted { color: var(--muted); font-size: .9rem; } .src { margin-top: .8rem; font-size: .8rem; }
     .error, .ko { color: var(--blunder); } .ok { color: var(--best); }
     .sub { font-weight: 600; }
-    .search { background: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: .55rem .7rem; width: 100%; max-width: 28rem; }
+    .search { background: var(--ink); border: 1px solid var(--line); border-radius: 12px; padding: .55rem .7rem; width: 100%; max-width: 28rem; }
     .list { display: grid; gap: .5rem; margin-top: 1rem; }
     .fam { display: flex; justify-content: space-between; gap: .8rem; flex-wrap: wrap; align-items: center;
-           background: var(--panel); border-radius: 8px; padding: .7rem .9rem; }
+           background: var(--panel); border-radius: 14px; padding: .7rem .9rem; }
     .fam-head { display: grid; } small { color: var(--muted); }
     .fam-actions { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
     .seg { display: flex; gap: 0; }
     .seg button { border-radius: 0; }
-    .seg button:first-child { border-radius: 6px 0 0 6px; }
-    .seg button:last-child { border-radius: 0 6px 6px 0; border-left: 0; }
+    .seg button:first-child { border-radius: 12px 0 0 12px; }
+    .seg button:last-child { border-radius: 0 12px 12px 0; border-left: 0; }
     @media (max-width: 600px) {
       .fam-actions { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr); width: 100%; }
       .fam { min-width: 0; }
@@ -308,13 +308,11 @@ function mainFrom(node: BookNode): string[] {
     .rep-row { display: grid; gap: .2rem; font-size: .85rem; }
     .rep-row .k { color: var(--muted); font-size: .78rem; }
     .moves { display: flex; flex-wrap: wrap; gap: .3rem; }
-    .mv { background: var(--panel-2); border-radius: 6px; padding: .15rem .45rem; white-space: nowrap; }
+    .mv { background: var(--panel-2); border-radius: 12px; padding: .15rem .45rem; white-space: nowrap; }
     .leak { display: grid; gap: .15rem; text-align: left; font-size: .85rem; justify-items: start; }
     .leak .played { color: var(--loss-ink); } .leak .main { color: var(--win-ink); }
     .mine-item small { color: var(--muted); }
-    .seg button.on { background: var(--accent); border-color: var(--accent); color: #1c2530; font-weight: 600; }
-    .primary { background: var(--accent); border-color: var(--accent); color: #1c2530; font-weight: 600; }
-    .primary:hover:not(:disabled) { background: #f1d386; }
+    .seg button.on { background: var(--pop); border-color: var(--pop); color: var(--on-pop); box-shadow: 0 2px 0 var(--pop-deep); font-weight: 600; }
     .bar { display: flex; gap: .8rem; align-items: center; flex-wrap: wrap; margin-bottom: 1rem; }
     .title { flex: 1; font-family: var(--serif); font-size: 1.1rem; }
     .layout { display: grid; grid-template-columns: minmax(0, 520px) minmax(280px, 1fr); gap: 1.5rem; align-items: start; }
@@ -322,9 +320,9 @@ function mainFrom(node: BookNode): string[] {
     .left, .right { display: grid; gap: .8rem; align-content: start; }
     .controls { display: grid; grid-template-columns: repeat(4, 1fr); gap: .4rem; }
     .tokens { display: flex; flex-wrap: wrap; gap: .15rem; }
-    .tok { background: transparent; border: 0; padding: .2rem .4rem; border-radius: 4px; }
+    .tok { background: transparent; box-shadow: none; border: 0; padding: .2rem .4rem; border-radius: 4px; }
     .tok.on { background: var(--panel-2); outline: 1px solid var(--accent); }
-    select { background: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: .4rem .5rem; width: 100%; margin-top: .3rem; }
+    select { background: var(--ink); border: 1px solid var(--line); border-radius: 12px; padding: .4rem .5rem; width: 100%; margin-top: .3rem; }
     .next { display: grid; grid-template-columns: 4rem 1fr auto; gap: .6rem; align-items: center; text-align: left; margin-top: .3rem; }
     .actions { display: flex; gap: .5rem; flex-wrap: wrap; }
     .score { font-family: var(--serif); font-size: 2.2rem; } .score small { font-size: .9rem; color: var(--muted); font-family: var(--sans); }

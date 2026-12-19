@@ -201,18 +201,17 @@ const mean = (a: number[]) => (a.length ? a.reduce((s, x) => s + x, 0) / a.lengt
   styles: [`
     .best-t { font-style: normal; font-size: .72rem; color: var(--best); margin-left: .3rem; }
     :host { display: grid; gap: 1rem; }
-    .batch-ask, .batch-run, .empty, .card { background: var(--panel); border-radius: 8px; padding: .8rem 1rem; }
+    .batch-ask, .batch-run, .empty, .card { background: var(--panel); box-shadow: 0 4px 0 var(--depth); border-radius: var(--radius); padding: .8rem 1rem; }
     .batch-ask p, .empty p { margin: 0; }
     .batch-ask { display: grid; gap: .6rem; }
     .batch-run { display: grid; gap: .5rem; }
     .batch-run progress { width: 100%; accent-color: var(--accent); }
     .row { display: flex; gap: .5rem; flex-wrap: wrap; }
-    .primary { background: var(--accent); border-color: var(--accent); color: #1c2530; font-weight: 600; }
     .hint { color: var(--muted); font-size: .82rem; margin: 0; }
     .muted { color: var(--muted); }
     .empty h2 { margin: 0 0 .4rem; font-family: var(--serif); font-weight: 600; }
     .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: .6rem; }
-    .tile { background: var(--panel); border-radius: 8px; padding: .7rem .8rem; display: grid; gap: .15rem; }
+    .tile { background: var(--panel); box-shadow: 0 4px 0 var(--depth); border-radius: var(--radius); padding: .7rem .8rem; display: grid; gap: .15rem; }
     .k { color: var(--muted); font-size: .8rem; }
     .v { font-family: var(--serif); font-size: 1.7rem; font-variant-numeric: tabular-nums; }
     .d { font-size: .78rem; color: var(--muted); } .d.up { color: var(--best); } .d.down { color: var(--blunder); }

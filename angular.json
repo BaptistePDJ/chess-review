@@ -19,6 +19,13 @@
             "tsConfig": "tsconfig.app.json",
             "assets": [{ "glob": "**/*", "input": "src/assets", "output": "assets" }],
             "styles": [
+              "node_modules/@fontsource/bricolage-grotesque/latin-600.css",
+              "node_modules/@fontsource/bricolage-grotesque/latin-700.css",
+              "node_modules/@fontsource/bricolage-grotesque/latin-800.css",
+              "node_modules/@fontsource/dm-sans/latin-400.css",
+              "node_modules/@fontsource/dm-sans/latin-500.css",
+              "node_modules/@fontsource/dm-sans/latin-600.css",
+              "node_modules/@fontsource/dm-sans/latin-700.css",
               "src/styles.css",
               "node_modules/chessground/assets/chessground.base.css",
               "node_modules/chessground/assets/chessground.brown.css",

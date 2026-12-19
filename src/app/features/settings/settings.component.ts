@@ -80,15 +80,15 @@ import { BackupComponent } from '../backup/backup.component';
   `,
   styles: [`
     :host { display: block; min-width: 0; }
-    .panel { box-sizing: border-box; width: min(640px, 100%); min-width: 0; grid-template-columns: minmax(0, 1fr); background: var(--panel); border-radius: 8px; padding: 1rem; display: grid; gap: .8rem; }
+    .panel { box-sizing: border-box; width: min(640px, 100%); min-width: 0; grid-template-columns: minmax(0, 1fr); background: var(--panel); border-radius: var(--radius); padding: 1rem; display: grid; gap: .8rem; }
     h2 { margin: 0; font-family: var(--serif); font-weight: 600; }
     .row { display: flex; justify-content: space-between; align-items: center; gap: .8rem; }
     .k { display: grid; } .k small { color: var(--muted); font-size: .75rem; }
-    select { background: var(--panel-2); border: 1px solid var(--line); border-radius: 6px; padding: .4rem .5rem; max-width: 55%; }
+    select { background: var(--panel-2); border: 1px solid var(--line); border-radius: 12px; padding: .4rem .5rem; max-width: 55%; }
     input[type=checkbox] { width: 1.3rem; height: 1.3rem; accent-color: var(--accent); }
-    .seg { display: flex; background: var(--panel-2); border-radius: 8px; padding: .15rem; gap: .15rem; }
-    .seg button { background: transparent; border-color: transparent; padding: .35rem .6rem; font-size: .85rem; }
-    .seg button.on { background: var(--accent); color: #1c2530; font-weight: 600; }
+    .seg { display: flex; background: var(--panel-2); border-radius: 14px; padding: .15rem; gap: .15rem; }
+    .seg button { background: transparent; box-shadow: none; border-color: transparent; padding: .35rem .6rem; font-size: .85rem; }
+    .seg button.on { background: var(--pop); border-color: var(--pop); color: var(--on-pop); box-shadow: 0 2px 0 var(--pop-deep); font-weight: 600; }
     .storage button { flex: none; }
     .about { margin: 0; color: var(--muted); font-size: .75rem; text-align: center; }
   `],

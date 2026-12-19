@@ -12,14 +12,14 @@ import { Component, computed, input } from '@angular/core';
   `,
   styles: [`
     :host { display: block; }
-    .bar { position: relative; height: 100%; min-height: 120px; background: #2c2c2a; border-radius: 4px;
+    .bar { position: relative; height: 100%; min-height: 120px; background: #0e0b20; border-radius: 10px; overflow: hidden;
            overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; }
     .bar.flip { justify-content: flex-start; }
-    .white { background: #f1efe8; transition: height 300ms ease; }
+    .white { background: #f4f1ff; transition: height 300ms ease; }
     .lbl { position: absolute; left: 0; right: 0; top: 2px; text-align: center; font-size: .62rem;
-           font-weight: 600; color: #f1efe8; font-variant-numeric: tabular-nums; }
+           font-weight: 600; color: #f4f1ff; font-variant-numeric: tabular-nums; }
     .lbl.bottom { top: auto; bottom: 2px; }
-    .lbl.dark { color: #2c2c2a; }
+    .lbl.dark { color: #0e0b20; }
     @media (prefers-reduced-motion: reduce) { .white { transition: none; } }
   `],
 })

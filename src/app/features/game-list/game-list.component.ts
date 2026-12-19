@@ -56,7 +56,7 @@ function openingOf(pgn: string): string {
           <span>{{ g.cadence }} · {{ g.date }}</span>
           @if (prefetching() === g.game.url) { <span class="tag busy" title="Analyse en arrière-plan : le bilan s'ouvrira instantanément">Analyse…</span> }
           @else if (g.myAcc) { <span class="tag" title="Ta précision (analyse de l'appli)">{{ g.myAcc }} %</span> }
-          @else if (g.analyzed) { <span class="tag">Analysée</span> }
+          @else if (g.analyzed) { <span class="tag done">Analysée</span> }
           @else if (g.accuracy) { <span class="tag dim" title="Précision calculée par chess.com">{{ g.accuracy }} %</span> }
         </span>
       </button>
@@ -75,36 +75,38 @@ function openingOf(pgn: string): string {
     .day::first-letter { text-transform: uppercase; }
     .day:first-of-type { margin-top: 0; }
     .row { animation: fade-up 200ms ease-out both; }
-    :host { display: grid; gap: .4rem; }
+    :host { display: grid; gap: .55rem; }
     .filters { display: grid; gap: .4rem; margin-bottom: .2rem; }
-    .q { width: 100%; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: .5rem .7rem; }
-    .chips { display: flex; gap: .35rem; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
-    .chips button { flex: none; padding: .3rem .75rem; border-radius: 999px; font-size: .85rem; min-height: 2.1rem; }
+    .q { width: 100%; padding: .6rem .9rem; }
+    .chips { display: flex; gap: .4rem; overflow-x: auto; scrollbar-width: none; padding: 2px 2px 5px; }
+    .chips button { flex: none; padding: .3rem .85rem; border-radius: 999px; font-size: .86rem; min-height: 2.2rem; box-shadow: 0 2px 0 var(--depth); }
     .chips button small { color: var(--muted); margin-left: .2rem; }
-    .chips button.on { background: var(--accent); border-color: var(--accent); color: #1c2530; font-weight: 600; }
-    .chips button.on small { color: #3d3415; }
+    .chips button.on { background: var(--pop); border-color: var(--pop); color: var(--on-pop); font-weight: 700; box-shadow: 0 2px 0 var(--pop-deep); }
+    .chips button.on small { color: inherit; opacity: .8; }
     .stats { margin: 0 0 .2rem; font-size: .9rem; font-variant-numeric: tabular-nums; }
-    .row { display: grid; grid-template-columns: 2rem minmax(0, 1fr) auto; gap: .8rem; align-items: center; text-align: left;
-           padding: .7rem .9rem; background: var(--panel); border-color: transparent; }
-    .row:active { transform: scale(.99); }
-    .result { font-weight: 700; font-size: 1.1rem; text-align: center; border-radius: 6px; padding: .2rem 0; }
-    .result.win { background: rgba(127, 176, 105, .15); } .result.loss { background: rgba(209, 69, 59, .15); } .result.draw { background: rgba(152, 166, 184, .12); }
+    .row { display: grid; grid-template-columns: 2.6rem minmax(0, 1fr) auto; gap: .8rem; align-items: center; text-align: left;
+           padding: .65rem .8rem; background: var(--panel); border-radius: var(--radius); font-weight: 400; }
+    .result { display: grid; place-items: center; width: 2.6rem; height: 2.6rem; border-radius: 14px; font: 800 1.15rem/1 var(--serif); color: var(--ink); }
+    .result.win { background: #6ee7a8; } .result.loss { background: #ff8a57; } .result.draw { background: #c9beff; }
     .win { color: var(--win-ink); } .loss { color: var(--loss-ink); } .draw { color: var(--muted); }
-    .who { display: grid; min-width: 0; }
-    .who strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .result.win, .result.loss, .result.draw { color: #14112a; }
+    .who { display: grid; min-width: 0; gap: .1rem; }
+    .who strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
     .opening { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     small, .meta, .muted { color: var(--muted); font-size: .82rem; }
     .elo { font-weight: 400; }
-    .meta { display: grid; justify-items: end; gap: .2rem; }
-    .tag { font-size: .72rem; padding: .05rem .4rem; border-radius: 4px; background: rgba(233, 196, 106, .18); color: var(--accent-ink); }
-    .tag.busy { animation: pulse 1.4s ease-in-out infinite; }
+    .meta { display: grid; justify-items: end; gap: .25rem; }
+    .tag { font: 800 1rem/1.1 var(--serif); padding: 0; background: none; color: var(--gold); }
+    .tag.busy { font: 600 .72rem/1.3 var(--sans); padding: .1rem .45rem; border-radius: 8px; background: var(--panel-2); color: var(--muted); animation: pulse 1.4s ease-in-out infinite; }
     @keyframes pulse { 50% { opacity: .45; } }
-    .tag.dim { background: var(--panel-2); color: var(--muted); }
+    .tag.dim { color: var(--muted); }
+    .tag.done { font: 600 .72rem/1.3 var(--sans); padding: .1rem .45rem; border-radius: 8px; background: var(--panel-2); color: var(--chalk); }
+    .day { font-family: var(--serif); font-size: .95rem; font-weight: 700; color: var(--chalk); letter-spacing: 0; margin-top: .7rem; }
     .more { justify-self: center; margin-top: .4rem; }
-    .chips .side { font-size: 1rem; line-height: 1; padding-inline: .55rem; }
-    .chips .win.on { background: var(--best); border-color: var(--best); color: #11161d; }
-    .chips .loss.on { background: var(--blunder); border-color: var(--blunder); color: #fff; }
-    .chips .draw.on { background: var(--good); border-color: var(--good); color: #11161d; }
+    .chips .side { font-size: 1rem; line-height: 1; padding-inline: .6rem; }
+    .chips .win.on { background: var(--win-ink); border-color: var(--win-ink); color: #14112a; box-shadow: 0 2px 0 var(--depth); }
+    .chips .loss.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); box-shadow: 0 2px 0 var(--accent-deep); }
+    .chips .draw.on { background: var(--good); border-color: var(--good); color: #14112a; box-shadow: 0 2px 0 var(--depth); }
   `],
 })
 export class GameListComponent {
@@ -186,7 +188,7 @@ export class GameListComponent {
       const acc = game.accuracies?.[white ? 'white' : 'black'];
       return {
         game, outcome,
-        symbol: outcome === 'win' ? '✓' : outcome === 'draw' ? '½' : '✗',
+        symbol: outcome === 'win' ? 'V' : outcome === 'draw' ? 'N' : 'D',
         label: me.result,
         opponent: opp.username, opponentRating: opp.rating,
         cadence: CLASS_LABELS[game.time_class] ?? game.time_class,
