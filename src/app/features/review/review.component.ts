@@ -15,6 +15,7 @@ import { OpeningBookService } from '../../core/opening-book.service';
 import { Calibration, calibration, gameRating, recordCalibration } from '../../core/elo';
 import { ReviewService, winPct } from '../../core/review.service';
 import { BoardComponent } from '../board/board.component';
+import { MoveIconComponent } from '../pixel/pixel-art';
 import { OpeningPlanComponent } from '../openings/opening-plan.component';
 import { EvalBarComponent } from '../eval-bar/eval-bar.component';
 import { EvalGraphComponent } from '../eval-graph/eval-graph.component';
@@ -38,7 +39,7 @@ function formatEval(e: PositionEval | null | undefined): string {
 @Component({
   selector: 'app-review',
   standalone: true,
-  imports: [BoardComponent, EvalBarComponent, EvalGraphComponent, OpeningPlanComponent],
+  imports: [BoardComponent, EvalBarComponent, EvalGraphComponent, OpeningPlanComponent, MoveIconComponent],
   template: `
     <div class="layout">
       <section class="left">
@@ -85,7 +86,7 @@ function formatEval(e: PositionEval | null | undefined): string {
               <div class="line">
                 @for (m of ex.moves; track $index) {
                   <button class="mv" [class.active]="$index + 1 === ex.index" (click)="nav($index + 1)">
-                    <i class="dot" [class]="m.cls ?? ''"></i>{{ m.san }}
+                    @if (m.cls) { <app-move-icon [cls]="m.cls" /> } @else { <i class="dot"></i> }{{ m.san }}
                   </button>
                 }
               </div>
@@ -140,7 +141,7 @@ function formatEval(e: PositionEval | null | undefined): string {
               @if (exploredCurrent(); as m) {
                 <div class="coach-head">
                   @if (m.cls; as cls) {
-                    <span class="badge" [class]="cls">{{ labels[cls] }}</span>
+                    <span class="badge"><app-move-icon [cls]="cls" />{{ labels[cls] }}</span>
                     <strong>{{ m.san }}</strong>
                     @if ((cls === 'inaccuracy' || cls === 'mistake' || cls === 'blunder') && !retryState()) {
                       <span>— le moteur préférait {{ m.bestSan }}</span>
@@ -162,7 +163,7 @@ function formatEval(e: PositionEval | null | undefined): string {
               @if (current(); as m) {
                 <div class="coach-head">
                   <!-- recréé à chaque coup pour rejouer la petite animation du badge -->
-                  @for (k of [ply()]; track k) { <span class="badge" [class]="m.cls">{{ labels[m.cls] }}</span> }
+                  @for (k of [ply()]; track k) { <span class="badge"><app-move-icon [cls]="m.cls" />{{ labels[m.cls] }}</span> }
                   <strong>{{ moveNumber(ply()) }} {{ m.san }}</strong>
                   <span class="coach-eval">{{ evalLabel() }}</span>
                 </div>
@@ -270,7 +271,7 @@ function formatEval(e: PositionEval | null | undefined): string {
                 <span class="chips">
                   @for (c of chipClasses; track c) {
                     @if (r.counts[side.key][c] > 0 || badClasses.includes(c)) {
-                      <span class="chip" [class]="c">{{ r.counts[side.key][c] }} {{ chipLabel(c, r.counts[side.key][c]) }}</span>
+                      <span class="chip"><app-move-icon [cls]="c" />{{ r.counts[side.key][c] }} {{ chipLabel(c, r.counts[side.key][c]) }}</span>
                     }
                   }
                 </span>
@@ -304,7 +305,7 @@ function formatEval(e: PositionEval | null | undefined): string {
               </span>
               @for (k of keyMoments(); track k.ply) {
                 <button class="moment" [class.active]="k.ply === ply() && !explore()" (click)="goUser(k.ply)">
-                  <i class="dot" [class]="k.cls"></i>{{ k.label }} <small>{{ k.drop }}</small>
+                  <app-move-icon [cls]="$any(k.cls)" />{{ k.label }} <small>{{ k.drop }}</small>
                 </button>
               }
             </div>
@@ -317,7 +318,7 @@ function formatEval(e: PositionEval | null | undefined): string {
                 @for (cell of row.cells; track cell.ply) {
                   <button class="mv" [class.active]="cell.ply === ply()" (click)="goUser(cell.ply)"
                           [attr.aria-current]="cell.ply === ply() ? 'step' : null" [attr.aria-label]="cell.m.san + ', ' + labels[cell.m.cls]">
-                    <i class="dot" [class]="cell.m.cls"></i>{{ cell.m.san }}
+                    <app-move-icon [cls]="cell.m.cls" />{{ cell.m.san }}
                   </button>
                 }
               </li>
@@ -441,10 +442,12 @@ function formatEval(e: PositionEval | null | undefined): string {
     .acc { font-family: var(--serif); font-weight: 800; font-size: 2rem; line-height: 1.1; color: var(--gold); }
     .acc-l { color: var(--muted); font-size: .8rem; margin-top: -.3rem; }
     .chips { display: grid; gap: .15rem; font-size: .8rem; }
-    .chip::before, .dot, .badge { background: var(--c, var(--muted)); }
-    .chip::before { content: ''; display: inline-block; width: .55rem; height: .55rem; border-radius: 50%; margin-right: .4rem; }
+    .dot { background: var(--muted); }
+    .chip { display: flex; align-items: center; gap: .4rem; }
     .muted { color: var(--muted); }
-    .badge { padding: .2rem .6rem; border-radius: 8px; color: #11161d; font-weight: 600; font-size: .85rem; }
+    .badge { display: inline-flex; align-items: center; gap: .4rem; padding: .2rem .6rem .2rem .35rem; border-radius: 10px;
+             background: var(--panel-2); color: var(--chalk); font-weight: 700; font-size: .85rem; }
+    .badge app-move-icon { font-size: 1.2rem; }
     .brilliant { --c: var(--brilliant); } .great { --c: var(--great); } .best { --c: var(--best); } .excellent { --c: var(--excellent); } .good { --c: var(--good); } .book { --c: var(--book); }
     .inaccuracy { --c: var(--inaccuracy); } .mistake { --c: var(--mistake); } .blunder { --c: var(--blunder); }
     .moves { position: relative; list-style: none; margin: 0; padding: 0; max-height: 340px; overflow: auto; display: grid; gap: .1rem; }

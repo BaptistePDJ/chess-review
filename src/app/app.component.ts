@@ -6,6 +6,7 @@ import { PrefetchService } from './core/prefetch.service';
 import { Scheduled, dueCount } from './core/srs';
 import { EngineService } from './core/engine.service';
 import { StreakService } from './core/streak.service';
+import { LogoComponent } from './features/pixel/pixel-art';
 import { BoardThemeService, UiThemeService } from './core/board-theme.service';
 import { ChessComGame, outcomeFor } from './core/models';
 import { GameListComponent } from './features/game-list/game-list.component';
@@ -22,7 +23,7 @@ type Tab = 'games' | 'training' | 'openings' | 'progress' | 'settings';
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [GameListComponent, OpeningsComponent, PgnImportComponent, ProgressComponent, ReviewComponent, SettingsComponent, TrainingComponent, WhatsNewComponent],
+  imports: [LogoComponent, GameListComponent, OpeningsComponent, PgnImportComponent, ProgressComponent, ReviewComponent, SettingsComponent, TrainingComponent, WhatsNewComponent],
   template: `
     @if (pull() > 0) {
       <div class="ptr" [style.height.px]="pull()" aria-hidden="true">
@@ -33,7 +34,7 @@ type Tab = 'games' | 'training' | 'openings' | 'progress' | 'settings';
     <main [class.reviewing]="!!selected()">
       <header class="top">
         <div class="brand">
-          <h1><span class="logo" aria-hidden="true">♞&#xFE0E;</span>Bilan de partie</h1>
+          <h1><app-logo class="logo" />Bilan de partie</h1>
           @if (streak.streak(); as s) {
             <span class="streak" [attr.aria-label]="'Série de ' + s + ' jour' + (s > 1 ? 's' : '')" title="Jours d’affilée avec au moins un exercice réussi">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3c1 4 5 5 5 10a5 5 0 0 1-10 0c0-3 2-4 2-6 2 1 3 2 3 4"/></svg>{{ s }}
@@ -193,8 +194,7 @@ type Tab = 'games' | 'training' | 'openings' | 'progress' | 'settings';
     .streak { display: inline-flex; align-items: center; gap: .3rem; height: 2.4rem; padding: 0 .75rem; border-radius: 14px;
               background: var(--panel-2); color: var(--accent); font-weight: 700; }
     .ui-toggle { padding: .2rem .6rem; min-height: 2.4rem; font-size: 1.05rem; font-family: var(--sans); background: none; box-shadow: none; border-color: transparent; }
-    .logo { display: inline-grid; place-items: center; width: 2.4rem; height: 2.4rem; border-radius: 14px; background: var(--pop); box-shadow: 0 3px 0 var(--pop-deep);
-            color: var(--on-pop); font-size: 1.6rem; line-height: 1; font-family: "DejaVu Sans", "Segoe UI Symbol", "Noto Sans Symbols 2", serif; }
+    .logo { width: 2.4rem; height: 2.4rem; border-radius: 23%; box-shadow: 0 3px 0 #5a3fd6; flex: none; }
     /* Objectif du jour : la grande carte violette de l'accueil. */
     .goal { background: var(--pop); color: var(--on-pop); border-radius: 24px; padding: 1.1rem; display: grid; gap: .7rem;
             box-shadow: 0 6px 0 var(--pop-deep); margin-bottom: .4rem; }
@@ -255,7 +255,7 @@ type Tab = 'games' | 'training' | 'openings' | 'progress' | 'settings';
       .top .search { width: 100%; }
       .find { width: 100%; }
       .search input { flex: 1; min-width: 0; }
-      .logo { width: 2rem; height: 2rem; font-size: 1.3rem; border-radius: 11px; }
+      .logo { width: 2rem; height: 2rem; }
       .reviewing .top .find { display: none; }
       .tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; justify-self: stretch; border-radius: 0; padding: .4rem .4rem calc(.5rem + env(safe-area-inset-bottom));
               display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .1rem; background: var(--ink); border-top: 2px solid var(--panel); }

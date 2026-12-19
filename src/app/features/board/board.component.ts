@@ -4,22 +4,20 @@ import { Chessground } from 'chessground';
 import type { Api } from 'chessground/api';
 import type { Config } from 'chessground/config';
 import type { Key } from 'chessground/types';
-import { MOVE_LABELS, MoveClass } from '../../core/models';
-
-const SYMBOLS: Record<MoveClass, string> = {
-  brilliant: '!!', great: '!', best: '★', excellent: '✓', good: '✓', book: '📖', inaccuracy: '?!', mistake: '?', blunder: '??',
-};
+import { MoveClass } from '../../core/models';
+import { MoveIconComponent } from '../pixel/pixel-art';
 
 @Component({
   selector: 'app-board',
   standalone: true,
+  imports: [MoveIconComponent],
   // <piece> : élément de chessground, réutilisé pour dessiner les pièces du choix de promotion.
   schemas: [NO_ERRORS_SCHEMA],
   template: `
     <div #host class="board"></div>
     @if (badgePos(); as b) {
       <div class="slot" [style.left.%]="b.left" [style.top.%]="b.top">
-        <span class="badge" [class]="b.cls" role="img" [attr.aria-label]="b.label">{{ b.symbol }}</span>
+        <app-move-icon class="badge" [cls]="b.cls" [label]="true" />
       </div>
     }
     @if (promo(); as p) {
@@ -38,10 +36,8 @@ const SYMBOLS: Record<MoveClass, string> = {
     .board { width: 100%; height: 100%; }
     .slot { position: absolute; width: 12.5%; height: 12.5%; pointer-events: none; z-index: 10; }
     .badge {
-      position: absolute; right: -12%; top: -12%; width: 52%; height: 52%; border-radius: 50%;
-      display: flex; align-items: center; justify-content: center;
-      background: var(--c, #888); color: #fff; font: 700 3.4cqw/1 system-ui, sans-serif;
-      border: 1.5px solid rgba(255, 255, 255, .92); animation: pop 160ms ease-out;
+      position: absolute; right: -16%; top: -16%; width: 64%; height: 64%;
+      filter: drop-shadow(0 0 1.5px rgba(14, 11, 32, .75)); animation: pop 160ms ease-out;
     }
     @keyframes pop { from { transform: scale(.5); opacity: 0; } to { transform: scale(1); opacity: 1; } }
     @media (prefers-reduced-motion: reduce) { .badge { animation: none; } }
@@ -52,10 +48,6 @@ const SYMBOLS: Record<MoveClass, string> = {
                 position: relative; min-height: 0; }
     .promo-pc:hover { background: #fff; }
     .promo-pc piece { position: absolute; inset: 6%; width: 88%; height: 88%; background-size: cover; }
-    .brilliant { --c: var(--brilliant, #2ec4b6); } .great { --c: var(--great, #5b9bd5); }
-    .best { --c: var(--best, #7fb069); } .excellent { --c: var(--excellent, #a9c97e); color: #1c2a10; }
-    .good { --c: var(--good, #8fa3b8); } .book { --c: var(--book, #a88b6a); } .inaccuracy { --c: var(--inaccuracy, #f2c14e); color: #2b2100; }
-    .mistake { --c: var(--mistake, #e8893a); } .blunder { --c: var(--blunder, #d1453b); }
   `],
 })
 export class BoardComponent implements AfterViewInit, OnDestroy {
@@ -94,8 +86,6 @@ export class BoardComponent implements AfterViewInit, OnDestroy {
       left: (white ? file : 7 - file) * 12.5,
       top: (white ? 8 - rank : rank - 1) * 12.5,
       cls: b.cls,
-      symbol: SYMBOLS[b.cls],
-      label: MOVE_LABELS[b.cls],
     };
   });
 
