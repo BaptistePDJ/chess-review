@@ -447,7 +447,7 @@ function formatEval(e: PositionEval | null | undefined): string {
     .muted { color: var(--muted); }
     .badge { display: inline-flex; align-items: center; gap: .4rem; padding: .2rem .6rem .2rem .35rem; border-radius: 10px;
              background: var(--panel-2); color: var(--chalk); font-weight: 700; font-size: .85rem; }
-    .badge app-move-icon { font-size: 1.2rem; }
+    .badge app-move-icon { font-size: 1.15rem; }
     .brilliant { --c: var(--brilliant); } .great { --c: var(--great); } .best { --c: var(--best); } .excellent { --c: var(--excellent); } .good { --c: var(--good); } .book { --c: var(--book); }
     .inaccuracy { --c: var(--inaccuracy); } .miss { --c: var(--miss); } .mistake { --c: var(--mistake); } .blunder { --c: var(--blunder); }
     .moves { position: relative; list-style: none; margin: 0; padding: 0; max-height: 340px; overflow: auto; display: grid; gap: .1rem; }
