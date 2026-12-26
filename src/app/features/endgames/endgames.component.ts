@@ -39,7 +39,7 @@ type State = 'thinking' | 'play' | 'done';
           </div>
           <p class="status" role="status" [class.ok]="success() === true" [class.ko]="success() === false">{{ message() }}</p>
           <div class="actions">
-            @if (state() === 'play') { <button (click)="showHint()" [disabled]="hinting()">💡 Indice</button> }
+            @if (state() !== 'done') { <button (click)="showHint()" [disabled]="hinting() || state() !== 'play'">💡 Indice</button> }
             <button (click)="restart()">Recommencer</button>
             @if (state() === 'done') { <button class="primary" (click)="next()">Finale suivante</button> }
           </div>

@@ -59,7 +59,7 @@ interface Step {
     .title { margin: 0; color: var(--muted); font-size: .9rem; }
     .board { max-width: 420px; width: 100%; }
     .status { margin: 0; font-weight: 600; } .ok { color: var(--best); } .ko { color: var(--blunder); }
-    .actions { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
+    .actions { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; min-height: 2.6rem; }
     .primary { justify-self: start; }
     .sol { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .85rem; }
   `],
