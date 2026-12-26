@@ -161,7 +161,7 @@ function mainFrom(node: BookNode): string[] {
         </section>
 
         <section class="right">
-          <div class="card">
+          <div class="card ideas">
             <h3>{{ studyName().name }}</h3>
             @if (studyName().eco) { <p class="muted">Code ECO {{ studyName().eco }}</p> }
             @if (ideas().length) {
@@ -209,7 +209,7 @@ function mainFrom(node: BookNode): string[] {
       <div class="bar">
         <button (click)="leaveDrill()">← Ouvertures</button>
         <strong class="title">{{ family()!.name }} · {{ color() === 'w' ? 'Blancs' : 'Noirs' }}</strong>
-        @if (dPhase() === 'play') { <span class="muted">Ligne {{ lineNo() + 1 }} / {{ sessionSize() }}</span> }
+        @if (dPhase() === 'play') { <span class="muted count">Ligne {{ lineNo() + 1 }} / {{ sessionSize() }}</span> }
       </div>
 
       @if (dPhase() === 'setup') {
@@ -235,23 +235,26 @@ function mainFrom(node: BookNode): string[] {
               [interactive]="dInteractive()" [dests]="dDests()" [badge]="dBadge()" (moved)="onDrillMove($event)" />
           </section>
           <section class="right">
-            <div class="card">
-              <p class="muted">{{ dName() || family()!.name }}</p>
+            <div class="card drill">
+              <!-- Titre puis consigne ou boutons : toujours à la même place. Les textes de longueur variable viennent après. -->
               @switch (dStatus()) {
-                @case ('user') { <h3>À toi de jouer</h3><p>Joue le prochain coup de la théorie.</p> }
-                @case ('opp') { <p class="muted">L'adversaire joue…</p> }
+                @case ('user') { <h3>À toi de jouer</h3> }
+                @case ('opp') { <h3 class="wait">L'adversaire joue…</h3> }
                 @case ('miss') { <h3 class="ko">Pas dans le répertoire</h3> }
                 @case ('line') { <h3 class="ok">Ligne terminée !</h3> }
               }
-              @for (l of dFeedback(); track $index) { <p>{{ l }}</p> }
-              <div class="actions">
+              <div class="actions slot">
                 @if (dStatus() === 'miss') {
                   <button class="primary" (click)="retry()">Réessayer</button>
                   <button (click)="showMove()">Montrer le coup</button>
                 } @else if (dStatus() === 'line') {
                   <button class="primary" (click)="nextLine()">{{ lineNo() + 1 >= sessionSize() ? 'Terminer' : 'Ligne suivante →' }}</button>
+                } @else if (dStatus() === 'user') {
+                  <p>Joue le prochain coup de la théorie.</p>
                 }
               </div>
+              <p class="muted">{{ dName() || family()!.name }}</p>
+              @for (l of dFeedback(); track $index) { <p>{{ l }}</p> }
             </div>
           </section>
         </div>
@@ -325,6 +328,11 @@ function mainFrom(node: BookNode): string[] {
     select { background: var(--ink); border: 1px solid var(--line); border-radius: 12px; padding: .4rem .5rem; width: 100%; margin-top: .3rem; }
     .next { display: grid; grid-template-columns: 4rem 1fr auto; gap: .6rem; align-items: center; text-align: left; margin-top: .3rem; }
     .actions { display: flex; gap: .5rem; flex-wrap: wrap; }
+    .wait { color: var(--muted); }
+    .count { white-space: nowrap; min-width: 4.8rem; text-align: right; }
+    .slot { min-height: 2.6rem; align-items: center; }
+    /* Une colonne : hauteur réservée sous l'échiquier, pour que la page ne bouge pas quand le texte change à chaque coup. */
+    @media (max-width: 860px) { .title { font-size: 1rem; } .ideas { min-height: 12rem; } .drill { min-height: 15rem; } }
     .score { font-family: var(--serif); font-size: 2.2rem; } .score small { font-size: .9rem; color: var(--muted); font-family: var(--sans); }
   `],
 })

@@ -69,31 +69,6 @@ function formatEval(e: PositionEval | null | undefined): string {
           @else { <span class="eval" [attr.title]="depthLabel()">{{ evalLabel() }}</span> }
         </header>
 
-        @if (explore(); as ex) {
-          <div class="explore">
-            <div class="explore-head">
-              <span><strong>Exploration</strong> depuis {{ baseLabel() }}</span>
-              <button class="toggle small-t" [class.on]="vsEngine()" (click)="vsEngine.set(!vsEngine())" [attr.aria-pressed]="vsEngine()"
-                      title="Stockfish répond à chacun de tes coups">🤖 Le moteur répond</button>
-              @if (vsEngine()) {
-                <select class="lvl" [value]="engineLevel()" (change)="setEngineLevel(+$any($event.target).value)" aria-label="Niveau du moteur">
-                  @for (l of engineLevels; track l.id) { <option [value]="l.id" [selected]="l.id === engineLevel()">{{ l.label }}</option> }
-                </select>
-              }
-              <button class="primary" (click)="resume()">Reprendre</button>
-            </div>
-            @if (ex.moves.length) {
-              <div class="line">
-                @for (m of ex.moves; track $index) {
-                  <button class="mv" [class.active]="$index + 1 === ex.index" (click)="nav($index + 1)">
-                    @if (m.cls) { <app-move-icon [cls]="m.cls" /> } @else { <i class="dot"></i> }{{ m.san }}
-                  </button>
-                }
-              </div>
-            }
-          </div>
-        }
-
         <div class="controls">
           <button (click)="nav(0)" [disabled]="!review()" aria-label="Début">⏮</button>
           <button (click)="navBy(-1)" [disabled]="!review()" aria-label="Précédent">◀</button>
@@ -117,6 +92,32 @@ function formatEval(e: PositionEval | null | undefined): string {
               <button class="toggle small-t" [class.on]="vsEngine()" (click)="vsEngine.set(!vsEngine())" [attr.aria-pressed]="vsEngine()"
                       title="Stockfish répond à chacun de tes coups">🤖 {{ vsEngine() ? 'le moteur répondra' : 'ou joue contre le moteur' }}</button></p>
           }
+        }
+
+        <!-- Sous les boutons : ils ne bougent pas quand on commence une variante. -->
+        @if (explore(); as ex) {
+          <div class="explore">
+            <div class="explore-head">
+              <span><strong>Exploration</strong> depuis {{ baseLabel() }}</span>
+              <button class="toggle small-t" [class.on]="vsEngine()" (click)="vsEngine.set(!vsEngine())" [attr.aria-pressed]="vsEngine()"
+                      title="Stockfish répond à chacun de tes coups">🤖 Le moteur répond</button>
+              @if (vsEngine()) {
+                <select class="lvl" [value]="engineLevel()" (change)="setEngineLevel(+$any($event.target).value)" aria-label="Niveau du moteur">
+                  @for (l of engineLevels; track l.id) { <option [value]="l.id" [selected]="l.id === engineLevel()">{{ l.label }}</option> }
+                </select>
+              }
+              <button class="primary" (click)="resume()">Reprendre</button>
+            </div>
+            @if (ex.moves.length) {
+              <div class="line">
+                @for (m of ex.moves; track $index) {
+                  <button class="mv" [class.active]="$index + 1 === ex.index" (click)="nav($index + 1)">
+                    @if (m.cls) { <app-move-icon [cls]="m.cls" /> } @else { <i class="dot"></i> }{{ m.san }}
+                  </button>
+                }
+              </div>
+            }
+          </div>
         }
 
         @if (review()) {
@@ -421,6 +422,12 @@ function formatEval(e: PositionEval | null | undefined): string {
     .coach-head { display: flex; gap: .55rem; align-items: center; flex-wrap: wrap; }
     .coach-eval { margin-left: auto; color: var(--accent-ink); font-variant-numeric: tabular-nums; font-size: .9rem; }
     .deep { display: grid; gap: .3rem; border-top: 1px solid var(--line); padding-top: .45rem; justify-items: start; }
+    /* Une colonne : hauteur réservée, pour que la suite de la page ne bouge pas à chaque coup ; boutons d'analyse calés en bas. */
+    @media (max-width: 860px) {
+      .coach { display: flex; flex-direction: column; min-height: 19rem; }
+      .deep { margin-top: auto; }
+      .try { align-self: start; }
+    }
     .deep-line { display: flex; gap: .6rem; align-items: baseline; background: transparent; box-shadow: none; border: 0; padding: .2rem 0; text-align: left; min-height: 0; }
     .deep-line b { font-variant-numeric: tabular-nums; min-width: 3.2rem; color: var(--accent-ink); }
     .coach-time { margin: 0; font-size: .8rem; color: var(--muted); }

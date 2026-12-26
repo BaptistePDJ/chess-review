@@ -123,7 +123,7 @@ function shuffle<T>(a: T[]): T[] {
         </section>
 
         <section class="right">
-          <div class="card">
+          <div class="card solve">
             <p class="ctx">
               Contre <strong>{{ current()!.opponent }}</strong> · coup {{ moveNumber() }} ·
               tu jouais les {{ current()!.color === 'w' ? 'blancs' : 'noirs' }}
@@ -132,16 +132,36 @@ function shuffle<T>(a: T[]): T[] {
             @switch (status()) {
               @case ('asking') {
                 <h3>À toi de jouer</h3>
-                <p>Trouve le meilleur coup.</p>
-                @if (showHint()) { <p class="hint">{{ hintText() }}</p> }
               }
-              @case ('checking') { <p class="muted">Analyse de ton coup…</p> }
+              @case ('checking') { <h3 class="muted-t">Un instant…</h3> }
               @case ('right') { <h3 class="ok">Bravo, c'est le meilleur coup !</h3> }
               @case ('alt') { <h3 class="ok">Très bon coup !</h3> }
               @case ('wrong') { <h3 class="ko">Ce n'est pas le meilleur coup</h3> }
               @case ('revealed') { <h3>Solution</h3> }
             }
 
+            <!-- Boutons juste sous le titre : ils restent en place quelle que soit la longueur des explications. -->
+            <div class="actions slot">
+              @if (status() === 'asking') {
+                <button (click)="showHint.set(true)">Indice</button>
+                <button (click)="reveal()">Voir la solution</button>
+                <button (click)="next()">Passer</button>
+              } @else if (status() === 'wrong') {
+                <button class="primary" (click)="retry()">Réessayer</button>
+                <button (click)="reveal()">Voir la solution</button>
+                <button (click)="next()">Passer</button>
+              } @else if (resolved()) {
+                <button class="primary" (click)="next()">{{ isLast() ? 'Terminer' : 'Suivant →' }}</button>
+                @if (lineText()) { <button (click)="playLine()" [disabled]="linePlaying()">▶ Voir la suite</button> }
+              } @else {
+                <p class="muted">Analyse de ton coup…</p>
+              }
+            </div>
+
+            @if (status() === 'asking') {
+              <p>Trouve le meilleur coup.</p>
+              @if (showHint()) { <p class="hint">{{ hintText() }}</p> }
+            }
             @for (l of feedback(); track $index) { <p>{{ l }}</p> }
 
             @if (solution().length) {
@@ -158,20 +178,6 @@ function shuffle<T>(a: T[]): T[] {
               </p>
             }
 
-            <div class="actions">
-              @if (status() === 'asking') {
-                <button (click)="showHint.set(true)">Indice</button>
-                <button (click)="reveal()">Voir la solution</button>
-                <button (click)="next()">Passer</button>
-              } @else if (status() === 'wrong') {
-                <button class="primary" (click)="retry()">Réessayer</button>
-                <button (click)="reveal()">Voir la solution</button>
-                <button (click)="next()">Passer</button>
-              } @else if (resolved()) {
-                <button class="primary" (click)="next()">{{ isLast() ? 'Terminer' : 'Suivant →' }}</button>
-                @if (lineText()) { <button (click)="playLine()" [disabled]="linePlaying()">▶ Voir la suite</button> }
-              }
-            </div>
             @if (resolved() && lineText()) {
               <p class="line"><span class="muted">Suite du moteur :</span> {{ lineText() }}</p>
             }
@@ -222,6 +228,10 @@ function shuffle<T>(a: T[]): T[] {
     .seg { display: flex; gap: .4rem; flex-wrap: wrap; }
     .seg button.on { background: var(--pop); border-color: var(--pop); color: var(--on-pop); box-shadow: 0 2px 0 var(--pop-deep); font-weight: 600; }
     .actions { display: flex; gap: .5rem; flex-wrap: wrap; margin-top: .3rem; }
+    .muted-t { color: var(--muted); }
+    .slot { min-height: 2.6rem; align-items: center; margin-top: 0; }
+    /* Une colonne : hauteur réservée sous l'échiquier, pour que la page ne bouge pas quand le texte change. */
+    @media (max-width: 860px) { .solve { min-height: 15rem; } .slot button { padding-inline: .7rem; } }
     progress { width: 100%; accent-color: var(--accent); }
     .layout { display: grid; grid-template-columns: minmax(0, 560px) minmax(280px, 1fr); gap: 1.5rem; align-items: start; }
     @media (max-width: 860px) { .layout { grid-template-columns: 1fr; } }
