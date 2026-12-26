@@ -48,11 +48,15 @@ src/app/features/
 - Brillant : coup (quasi) parfait qui sacrifie une pièce (bilan matériel d'au moins −2 après l'échange), position pas déjà gagnée (< 85 %) et toujours jouable après (≥ 45 %)
 - Grand coup : coup du moteur dont la 2e meilleure ligne (MultiPV 2) vaut au moins 15 points de % de moins
 - Classes : meilleur (coup du moteur) · excellent ≤ 2 % · bon ≤ 5 % · imprécision ≤ 10 % · erreur ≤ 20 % · gaffe > 20 %
+- Coup manqué : remplace « erreur » ou « gaffe » (perte > 10 %) quand l'adversaire venait d'offrir au moins 10 points de %, que le joueur
+  était à 60 % ou plus et laisse filer l'avantage sans se mettre en danger (≥ 40 % après son coup, et pas plus de 5 points sous son niveau
+  d'avant le cadeau) ; ou quand un mat forcé est manqué mais que la position reste gagnante (≥ 70 %). À ne pas confondre avec « Mes ratés »
+  (les exercices à revoir)
 - Précision par coup : `103.1668 * exp(-0.04354 * perte%) - 3.1669`, moyennée par joueur
 
 ## Pastille d'évaluation, Elo estimé, outils
 
-- Pastille sur la case d'arrivée du dernier coup (★ meilleur, !! brillant, ! grand coup, ?! imprécision, ? erreur, ?? gaffe)
+- Pastille sur la case d'arrivée du dernier coup (★ meilleur, !! brillant, ! grand coup, ?! imprécision, ✕ coup manqué, ? erreur, ?? gaffe)
 - Elo estimé par joueur : `2500 − 1040 · ln(ACPL / 20)` (ACPL = perte moyenne en centipions par coup, bornée à ±1000, hors 5 premiers coups de chaque camp), borné entre 300 et 3000, puis tiré vers le classement réel quand la partie est courte (poids de l'estimation ≤ 70 %). Les points d'ancrage (≈ 85 d'ACPL vers 1000 Elo, 55 vers 1500, 33 vers 2000, 20 vers 2500) sont des ordres de grandeur à ajuster dans `review.service.ts`
 - Retourner l'échiquier ; sauter à votre erreur précédente / suivante
 
@@ -198,7 +202,7 @@ Constats après comparaison avec chess.com :
 - Bouton retour d'Android : revient à l'onglet Parties depuis les autres onglets, puis à la liste
   depuis un bilan ; « ‹ Plus récente / Plus ancienne › » passe d'une partie à l'autre
 - Résumé en clair de ta partie : phase réussie / difficile, **tournant** (ta faute la plus coûteuse, avec tes chances avant
-  et après), **occasion manquée** (gaffe adverse non punie) ; courbe d'évaluation annotée (fautes, grands coups, début du
+  et après), **coup manqué** (faute adverse non punie) ; courbe d'évaluation annotée (fautes, grands coups, début du
   milieu de jeu et de la finale),
   qu'on parcourt en glissant le doigt
 - 🔥 Série de jours d'entraînement et exercices réussis du jour (problèmes, problème du jour, « retrouve un meilleur coup »)

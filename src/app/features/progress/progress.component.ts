@@ -75,6 +75,11 @@ const mean = (a: number[]) => (a.length ? a.reduce((s, x) => s + x, 0) / a.lengt
           }
         </div>
         <div class="tile"><span class="k">Gaffes par partie</span><span class="v">{{ blundersPerGame().toFixed(1) }}</span></div>
+        @if (missesPerGame() !== null) {
+          <div class="tile" title="Occasions offertes par l'adversaire et laissées passer (parties analysées depuis l'ajout de ce type de coup)">
+            <span class="k">Coups manqués par partie</span><span class="v">{{ missesPerGame()?.toFixed(1) }}</span>
+          </div>
+        }
         <div class="tile"><span class="k">Score</span><span class="v">{{ score() }} %</span></div>
         @if (level(); as lv) {
           <div class="tile" title="Moyenne, sur tes 10 dernières parties analysées, du niveau estimé d'après la perte moyenne par coup (comme dans chaque bilan)">
@@ -297,6 +302,11 @@ export class ProgressComponent implements OnDestroy {
 
   avgAcc = computed(() => mean(this.stats().map((s) => s.accuracy)));
   blundersPerGame = computed(() => mean(this.stats().map((s) => s.counts.blunder ?? 0)));
+  /** Parties analysées avant l'ajout des coups manqués : non comptées ; null s'il n'y en a pas d'autres. */
+  missesPerGame = computed(() => {
+    const known = this.stats().flatMap((s) => (s.counts.miss == null ? [] : [s.counts.miss]));
+    return known.length ? mean(known) : null;
+  });
   score = computed(() => {
     const s = this.stats();
     return Math.round((mean(s.map((x) => (x.outcome === 'win' ? 1 : x.outcome === 'draw' ? 0.5 : 0))) || 0) * 100);

@@ -1,7 +1,7 @@
 import { Component, ElementRef, HostListener, OnDestroy, computed, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
 import { Chess } from 'chess.js';
 import {
-  ChessComGame, ExploredMove, ExploreState, GameReview, MOVE_LABELS, MOVE_LABELS_PLURAL, MoveClass, PositionEval, ReviewedMove, TrainingProblem,
+  ChessComGame, ExploredMove, ExploreState, GameReview, MOVE_LABELS, MOVE_LABELS_PLURAL, MoveClass, PositionEval, ReviewedMove, TrainingProblem, isFault,
 } from '../../core/models';
 import { EngineService } from '../../core/engine.service';
 import { SettingsService } from '../../core/settings.service';
@@ -143,7 +143,7 @@ function formatEval(e: PositionEval | null | undefined): string {
                   @if (m.cls; as cls) {
                     <span class="badge"><app-move-icon [cls]="cls" />{{ labels[cls] }}</span>
                     <strong>{{ m.san }}</strong>
-                    @if ((cls === 'inaccuracy' || cls === 'mistake' || cls === 'blunder') && !retryState()) {
+                    @if (badClasses.includes(cls) && !retryState()) {
                       <span>— le moteur préférait {{ m.bestSan }}</span>
                     }
                   } @else {
@@ -366,7 +366,7 @@ function formatEval(e: PositionEval | null | undefined): string {
     .time-use svg { display: block; width: 100%; height: 44px; background: var(--panel); border-radius: 12px; cursor: pointer; }
     .time-use .mid { stroke: var(--line); stroke-width: 1; vector-effect: non-scaling-stroke; }
     .time-use rect.tw { fill: var(--chalk); opacity: .5; } .time-use rect.tb { fill: var(--muted); opacity: .8; }
-    .time-use rect.inaccuracy { fill: var(--inaccuracy); } .time-use rect.mistake { fill: var(--mistake); } .time-use rect.blunder { fill: var(--blunder); }
+    .time-use rect.inaccuracy { fill: var(--inaccuracy); } .time-use rect.miss { fill: var(--miss); } .time-use rect.mistake { fill: var(--mistake); } .time-use rect.blunder { fill: var(--blunder); }
     .time-use rect.cur { fill: var(--accent); opacity: 1; stroke: var(--accent); stroke-width: 2; vector-effect: non-scaling-stroke; }
     .tu-sum { margin: .25rem 0 0; font-size: .78rem; color: var(--muted); }
     .lvl { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: .2rem .3rem; font-size: .8rem; max-width: 9.5rem; }
@@ -449,7 +449,7 @@ function formatEval(e: PositionEval | null | undefined): string {
              background: var(--panel-2); color: var(--chalk); font-weight: 700; font-size: .85rem; }
     .badge app-move-icon { font-size: 1.2rem; }
     .brilliant { --c: var(--brilliant); } .great { --c: var(--great); } .best { --c: var(--best); } .excellent { --c: var(--excellent); } .good { --c: var(--good); } .book { --c: var(--book); }
-    .inaccuracy { --c: var(--inaccuracy); } .mistake { --c: var(--mistake); } .blunder { --c: var(--blunder); }
+    .inaccuracy { --c: var(--inaccuracy); } .miss { --c: var(--miss); } .mistake { --c: var(--mistake); } .blunder { --c: var(--blunder); }
     .moves { position: relative; list-style: none; margin: 0; padding: 0; max-height: 340px; overflow: auto; display: grid; gap: .1rem; }
     .moves .mv { min-height: 2.1rem; }
     .moves li { display: grid; grid-template-columns: 2.4rem 1fr 1fr; align-items: center; }
@@ -487,8 +487,8 @@ export class ReviewComponent implements OnDestroy {
   private exploreCtrl?: AbortController;
 
   readonly labels = MOVE_LABELS;
-  readonly badClasses: MoveClass[] = ['inaccuracy', 'mistake', 'blunder'];
-  readonly chipClasses: MoveClass[] = ['brilliant', 'great', 'inaccuracy', 'mistake', 'blunder'];
+  readonly badClasses: MoveClass[] = ['inaccuracy', 'miss', 'mistake', 'blunder'];
+  readonly chipClasses: MoveClass[] = ['brilliant', 'great', 'inaccuracy', 'miss', 'mistake', 'blunder'];
 
   chipLabel(c: MoveClass, n: number): string {
     return n > 1 ? MOVE_LABELS_PLURAL[c] : MOVE_LABELS[c].toLowerCase();
@@ -578,7 +578,7 @@ export class ReviewComponent implements OnDestroy {
     const me = this.isPlayer() ? this.userColor() : null;
     return (this.review()?.moves ?? [])
       .map((m, i) => ({ ply: i + 1, cls: m.cls as string, mine: m.color === me }))
-      .filter((m) => ['blunder', 'mistake', 'brilliant', 'great'].includes(m.cls) || (m.mine && m.cls === 'inaccuracy'));
+      .filter((m) => ['blunder', 'mistake', 'miss', 'brilliant', 'great'].includes(m.cls) || (m.mine && m.cls === 'inaccuracy'));
   });
   graphLabel = computed(() => `Courbe d'évaluation, coup ${this.ply()} sur ${this.review()?.moves.length ?? 0}, ${this.evalLabel()}`);
   graph = computed(() => this.review()?.evals.map((e) => winPct(e.cp)) ?? []);
@@ -643,6 +643,12 @@ export class ReviewComponent implements OnDestroy {
         const lines = explainAttempt({ fen: m.fenBefore, color: m.color, attemptUci: m.uci, evalBefore: before, evalAfter: after });
         const best = m.bestUci ? explainBest({ fen: m.fenBefore, color: m.color, bestUci: m.bestUci, evalBefore: before }) : [];
         const out = mine ? [...lines, ...best] : [lines[0], best[0]];
+        if (mine && m.cls === 'miss') {
+          const given = i > 0 && isFault(r.moves[i - 1].cls);
+          out.unshift(given
+            ? `L'adversaire venait de se tromper avec ${r.moves[i - 1].san} : l'occasion est passée, mais votre position reste jouable.`
+            : "L'occasion est passée, mais votre position reste jouable.");
+        }
         return out.filter((l) => !!l && !l.startsWith("C'est le coup qui conserve"));
       }
       if (m.cls === 'book') {
@@ -834,7 +840,7 @@ export class ReviewComponent implements OnDestroy {
     return !!u && (g.white.username.toLowerCase() === u || g.black.username.toLowerCase() === u);
   });
 
-  /** Résumé de la partie en quelques phrases : phases, tournant, occasion manquée. */
+  /** Résumé de la partie en quelques phrases : phases, tournant, coup manqué. */
   story = computed(() => {
     const r = this.review();
     if (!r || !this.isPlayer() || r.moves.length < 10) return [];
@@ -863,7 +869,7 @@ export class ReviewComponent implements OnDestroy {
     // Tournant : ma faute qui a le plus fait chuter mes chances.
     let turn = -1;
     r.moves.forEach((m, i) => {
-      if (m.color === me && (m.cls === 'mistake' || m.cls === 'blunder') && (turn < 0 || m.loss > r.moves[turn].loss)) turn = i;
+      if (m.color === me && isFault(m.cls) && (turn < 0 || m.loss > r.moves[turn].loss)) turn = i;
     });
     if (turn >= 0) {
       const ply = turn + 1;
@@ -875,13 +881,13 @@ export class ReviewComponent implements OnDestroy {
       });
     }
 
-    // Occasion manquée : l'adversaire gaffe, je ne punis pas.
+    // Coup manqué : l'adversaire se trompe, je ne punis pas (déjà raconté si c'est le tournant).
     const missed = r.moves.findIndex((m, i) =>
-      m.color === me && i > 0 && i !== turn && m.loss >= 0.15 && ['mistake', 'blunder'].includes(r.moves[i - 1].cls) && mine(i) >= 60);
+      m.color === me && i > 0 && i !== turn && m.cls === 'miss');
     if (missed >= 0) {
       const m = r.moves[missed];
       lines.push({
-        text: `Occasion manquée : après ${r.moves[missed - 1].san}, ${m.bestSan || 'un autre coup'} te donnait ${mine(missed).toFixed(0)} % de chances ; ${m.san} les a ramenées à ${mine(missed + 1).toFixed(0)} %.`,
+        text: `Coup manqué : après ${r.moves[missed - 1].san}, ${m.bestSan || 'un autre coup'} te donnait ${mine(missed).toFixed(0)} % de chances ; ${m.san} les a ramenées à ${mine(missed + 1).toFixed(0)} %.`,
         tone: 'bad', ply: missed + 1,
       });
     }
@@ -892,7 +898,7 @@ export class ReviewComponent implements OnDestroy {
     }
 
     const c = r.counts[me];
-    if (!c.mistake && !c.blunder) {
+    if (!c.miss && !c.mistake && !c.blunder) {
       lines.push({ text: c.inaccuracy ? 'Aucune erreur grave, seulement quelques imprécisions : solide !' : 'Aucune erreur : partie très propre !', tone: 'good' });
     } else if ((c.brilliant ?? 0) + (c.great ?? 0) > 0) {
       const n = (c.brilliant ?? 0) + (c.great ?? 0);
@@ -934,7 +940,7 @@ export class ReviewComponent implements OnDestroy {
     const me = this.userColor();
     const opponent = me === 'w' ? g.black.username : g.white.username;
     return r.moves.flatMap((m, i) => {
-      if (m.color !== me || (m.cls !== 'mistake' && m.cls !== 'blunder') || !m.bestUci) return [];
+      if (m.color !== me || !isFault(m.cls) || !m.bestUci) return [];
       const prev = r.moves[i - 1];
       return [{
         id: `${g.url}#${i + 1}`, gameUrl: g.url, gameEndTime: g.end_time, opponent, ply: i + 1, color: me,
@@ -966,13 +972,13 @@ export class ReviewComponent implements OnDestroy {
     const me = this.userColor();
     return moves
       .map((m, i) => ({ m, ply: i + 1 }))
-      .filter(({ m }) => m.color === me && (m.cls === 'mistake' || m.cls === 'blunder' || m.cls === 'inaccuracy'))
+      .filter(({ m }) => m.color === me && (isFault(m.cls) || m.cls === 'inaccuracy'))
       .sort((a, b) => b.m.loss - a.m.loss)
       .slice(0, 5)
       .sort((a, b) => a.ply - b.ply)
       .map(({ m, ply }) => ({
         ply, cls: m.cls,
-        label: `${this.moveNumber(ply)} ${m.san}${m.cls === 'blunder' ? '??' : m.cls === 'mistake' ? '?' : '?!'}`,
+        label: `${this.moveNumber(ply)} ${m.san}${m.cls === 'blunder' ? '??' : isFault(m.cls) ? '?' : '?!'}`,
         drop: `−${Math.round(m.loss * 100)} %`,
       }));
   });
@@ -984,7 +990,7 @@ export class ReviewComponent implements OnDestroy {
     const r = this.review();
     if (!r) return;
     const g = this.game();
-    const nag: Partial<Record<MoveClass, string>> = { brilliant: ' $3', great: ' $1', inaccuracy: ' $6', mistake: ' $2', blunder: ' $4' };
+    const nag: Partial<Record<MoveClass, string>> = { brilliant: ' $3', great: ' $1', inaccuracy: ' $6', miss: ' $2', mistake: ' $2', blunder: ' $4' };
     const tags = [
       ['Event', 'Bilan de partie'], ['White', g.white.username], ['Black', g.black.username],
       ['Result', /\[Result "([^"]+)"\]/.exec(g.pgn)?.[1] ?? '*'],
@@ -1020,6 +1026,7 @@ export class ReviewComponent implements OnDestroy {
     const opp = side === 'w' ? g.black.username : g.white.username;
     const c = r.counts[side];
     const faults = [c.blunder ? `${c.blunder} gaffe${c.blunder > 1 ? 's' : ''}` : '', c.mistake ? `${c.mistake} erreur${c.mistake > 1 ? 's' : ''}` : '',
+      c.miss ? `${c.miss} coup${c.miss > 1 ? 's' : ''} manqué${c.miss > 1 ? 's' : ''}` : '',
       c.inaccuracy ? `${c.inaccuracy} imprécision${c.inaccuracy > 1 ? 's' : ''}` : ''].filter(Boolean).join(', ') || 'aucune faute';
     const lines = [
       `♞ Bilan de ${name} contre ${opp} (${g.white.rating} / ${g.black.rating})`,
@@ -1174,7 +1181,7 @@ export class ReviewComponent implements OnDestroy {
     const avg = mine.reduce((a, x) => a + x.t, 0) / Math.max(1, mine.length);
     const longest = mine.reduce((a, x) => (x.t > a.t ? x : a), mine[0]);
     const fmt = (t: number) => (t < 10 ? `${t.toFixed(1)} s` : t < 120 ? `${Math.round(t)} s` : `${Math.floor(t / 60)} min ${String(Math.round(t % 60)).padStart(2, '0')}`);
-    const quickFaults = mine.filter((x) => (x.m.cls === 'mistake' || x.m.cls === 'blunder') && x.t < Math.max(3, avg / 2)).length;
+    const quickFaults = mine.filter((x) => isFault(x.m.cls) && x.t < Math.max(3, avg / 2)).length;
     const who = me ? 'Ton temps' : 'Temps';
     const parts = [`${who} moyen : ${fmt(avg)} par coup`];
     if (longest) parts.push(`plus longue réflexion : ${fmt(longest.t)} sur ${this.moveNumber(longest.i + 1)} ${longest.m.san}`);
@@ -1633,7 +1640,8 @@ export class ReviewComponent implements OnDestroy {
       evals[idx] = ev;
       const moves = [...ex.moves];
       if (before) {
-        const { cls } = this.reviews.judge(before, ev, move.color, move.uci, move.fenBefore);
+        const previous = idx >= 2 ? ex.evals[idx - 2] : this.review()?.evals[ex.basePly - 1];
+        const { cls } = this.reviews.judge(before, ev, move.color, move.uci, move.fenBefore, previous);
         moves[idx - 1] = { ...move, cls, bestSan: this.reviews.sanOf(move.fenBefore, before.bestMove) };
       }
       this.explore.set({ ...ex, moves, evals });
