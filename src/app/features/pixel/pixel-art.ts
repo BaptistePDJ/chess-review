@@ -2,9 +2,9 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
 import { MOVE_LABELS, MoveClass } from '../../core/models';
 
 /**
- * Dessins en pixels du thème Arcade : les badges des types de coups et le cavalier du logo.
- * Chaque dessin est une grille de cases (X = rempli), convertie une fois en chemins SVG.
- * Les mêmes grilles servent à scripts/make-icons.mjs pour les icônes Android et le favicon.
+ * Dessins du thème Arcade : les badges des types de coups (tracés nets) et le cavalier en pixels du logo.
+ * Le cavalier est une grille de cases (X = rempli), convertie une fois en chemins SVG.
+ * La même grille sert à scripts/make-icons.mjs pour les icônes Android et le favicon.
  */
 
 /** Rectangles d'une grille, fusionnés par ligne, en chemin SVG (unité = une case). */
@@ -17,23 +17,27 @@ function gridPath(rows: string[], ox = 0, oy = 0, char = 'X'): string {
   return d;
 }
 
-// ——— Badges des coups : 14 cases de large, coins en escalier, ombre d'une case dessous ———
-const N = 14;
-const BODY = Array.from({ length: N - 1 }, (_, y) => {
-  const cut = y === 0 || y === N - 2 ? 2 : y === 1 || y === N - 3 ? 1 : 0;
-  return '.'.repeat(cut) + 'X'.repeat(N - 2 * cut) + '.'.repeat(cut);
-});
-const GLYPHS: Record<MoveClass, string[]> = {
-  brilliant: ['XX.XX', 'XX.XX', 'XX.XX', 'XX.XX', 'XX.XX', '.....', 'XX.XX'],
-  great: ['XX', 'XX', 'XX', 'XX', 'XX', '..', 'XX'],
-  best: ['...X...', '..XXX..', 'XXXXXXX', '.XXXXX.', '..XXX..', '.XX.XX.', 'XX...XX'],
-  excellent: ['...XX...', '...XX...', '..XXX...', 'XXXXXXXX', 'XX.XXXXX', 'XX.XXXX.', 'XX.XXXXX', 'XX..XXX.'],
-  good: ['......XX', '.....XX.', 'XX..XX..', '.XXXX...', '..XX....'],
-  book: ['.XX.....XX.', 'XXXXX.XXXXX', 'XX..X.X..XX', 'XXXXX.XXXXX', 'XX..X.X..XX', 'XXXXX.XXXXX', '....XXX....'],
-  inaccuracy: ['.XXX..XX', 'XX.XX.XX', '...XX.XX', '..XX..XX', '..XX..XX', '........', '..XX..XX'],
-  miss: ['XX...XX', 'XXX.XXX', '.XXXXX.', '..XXX..', '.XXXXX.', 'XXX.XXX', 'XX...XX'],
-  mistake: ['.XXX.', 'XX.XX', '...XX', '..XX.', '..XX.', '.....', '..XX.'],
-  blunder: ['.XXX..XXX.', 'XX.XXXX.XX', '...XX...XX', '..XX...XX.', '..XX...XX.', '..........', '..XX...XX.'],
+// ——— Badges des coups : tracés nets (repère 20 x 20), en forme de touche Arcade avec son ombre dessous ———
+/** Point d'exclamation centré en `x`. */
+const bang = (x: number) => `M${x} 4.4v5.4M${x} 14h.01`;
+/** Point d'interrogation centré en `x`, de rayon `r`. */
+const ask = (x: number, r: number) =>
+  `M${x - r} ${3.9 + r}a${r} ${r} 0 1 1 ${1.55 * r} ${0.84 * r}c${-0.33 * r} ${0.22 * r} ${-0.55 * r} .5 ${-0.55 * r} 1.5M${x} 14h.01`;
+/** Dessin de chaque badge : tracé au trait (`width` = épaisseur) ou forme pleine (`width` = 0). */
+const GLYPHS: Record<MoveClass, { d: string; width: number }> = {
+  brilliant: { d: bang(6.9) + bang(13.1), width: 2.8 },
+  great: { d: bang(10), width: 3.2 },
+  best: { d: 'M10 2.6l2.1 4.4 4.8.6-3.5 3.3.9 4.8L10 13.4l-4.3 2.3.9-4.8L3.1 7.6l4.8-.6z', width: 0 },
+  excellent: {
+    d: 'M3.5 8.3h2.9v6.7H3.5zM7.5 8.3l2.7-5.5c1.5 0 2.3 1.1 2 2.5l-.5 2.2h3.5c1.1 0 1.8 1 1.5 2l-1.1 4.2c-.2.8-.9 1.3-1.7 1.3H7.5z',
+    width: 0,
+  },
+  good: { d: 'M5.2 9.7l3.3 3.3 6.3-7.3', width: 2.8 },
+  book: { d: 'M10 5.7C8.3 4.5 6.2 4.2 3.9 4.5v8.8c2.3-.3 4.4 0 6.1 1.2 1.7-1.2 3.8-1.5 6.1-1.2V4.5C13.8 4.2 11.7 4.5 10 5.7zv8.8', width: 1.9 },
+  inaccuracy: { d: ask(6.7, 2.5) + bang(14.2), width: 2.5 },
+  miss: { d: 'M5.9 5.1l8.2 8.2M14.1 5.1l-8.2 8.2', width: 2.9 },
+  mistake: { d: ask(10, 2.9), width: 2.9 },
+  blunder: { d: ask(5.9, 2.2) + ask(14.1, 2.2), width: 2.3 },
 };
 /** Couleur de la face et de l'ombre de chaque badge (identiques en clair et en sombre). */
 export const MOVE_COLORS: Record<MoveClass, [string, string]> = {
@@ -48,40 +52,32 @@ export const MOVE_COLORS: Record<MoveClass, [string, string]> = {
   mistake: ['#ff9a4d', '#c8641e'],
   blunder: ['#ff5a6e', '#b8303f'],
 };
-const BODY_PATH = gridPath(BODY);
-const SHADOW_PATH = gridPath(BODY, 0, 1);
-const GLYPH_PATHS = Object.fromEntries(
-  (Object.keys(GLYPHS) as MoveClass[]).map((k) => {
-    const g = GLYPHS[k];
-    return [k, gridPath(g, Math.floor((N - g[0].length) / 2), Math.floor((N - 1 - g.length) / 2))];
-  }),
-) as Record<MoveClass, string>;
 
-/** Badge pixel d'un type de coup. Décoratif par défaut ; `label` le rend lisible par les lecteurs d'écran. */
+/** Badge d'un type de coup. Décoratif par défaut ; `label` le rend lisible par les lecteurs d'écran. */
 @Component({
   selector: 'app-move-icon',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <svg viewBox="0 0 14 14" shape-rendering="crispEdges" [attr.role]="label() ? 'img' : null"
+    <svg viewBox="0 0 20 20" [attr.role]="label() ? 'img' : null"
          [attr.aria-label]="label() ? labelText() : null" [attr.aria-hidden]="label() ? null : 'true'">
-      <path [attr.d]="shadow" [attr.fill]="colors()[1]" />
-      <path [attr.d]="body" [attr.fill]="colors()[0]" />
-      <path [attr.d]="glyph()" fill="#14112a" />
+      <rect y="2" width="20" height="18" rx="5.5" [attr.fill]="colors()[1]" />
+      <rect width="20" height="18.2" rx="5.5" [attr.fill]="colors()[0]" />
+      <path [attr.d]="glyph().d" [attr.fill]="glyph().width ? 'none' : ink" [attr.stroke]="glyph().width ? ink : 'none'"
+            [attr.stroke-width]="glyph().width" stroke-linecap="round" stroke-linejoin="round" />
     </svg>
   `,
   styles: [`
-    :host { display: inline-block; width: 1.15em; height: 1.15em; flex: none; vertical-align: -.2em; }
+    :host { display: inline-block; width: 1.35em; height: 1.35em; flex: none; vertical-align: -.3em; }
     svg { display: block; width: 100%; height: 100%; }
   `],
 })
 export class MoveIconComponent {
   cls = input.required<MoveClass>();
   label = input(false);
-  readonly shadow = SHADOW_PATH;
-  readonly body = BODY_PATH;
+  readonly ink = '#14112a';
   colors = computed(() => MOVE_COLORS[this.cls()]);
-  glyph = computed(() => GLYPH_PATHS[this.cls()]);
+  glyph = computed(() => GLYPHS[this.cls()]);
   labelText = computed(() => MOVE_LABELS[this.cls()]);
 }
 
