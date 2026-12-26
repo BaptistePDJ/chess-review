@@ -2,7 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { Chess } from 'chess.js';
 import { FAULT_LABELS, FaultKind, faultKind } from './explain';
 import { ChessComService } from './chesscom.service';
-import { ChessComGame, PositionEval, Side, TrainingProblem } from './models';
+import { ChessComGame, PositionEval, Side, TrainingProblem, isFault } from './models';
 import { ReviewService, winPct } from './review.service';
 
 export interface ScanProgress {
@@ -90,11 +90,11 @@ export class TrainingService {
       .filter(({ m }) => m.color === color)
       .map(({ m, i }) => {
         const uci = m.from + m.to + (m.promotion ?? '');
-        const { cls, diff } = this.reviews.judge(evals[i], evals[i + 1], color, uci, m.before);
+        const { cls, diff } = this.reviews.judge(evals[i], evals[i + 1], color, uci, m.before, evals[i - 1]);
         const wb = winPct(evals[i].cp);
         return { m, i, uci, cls, diff, moverBefore: color === 'w' ? wb : 100 - wb };
       })
-      .filter((c) => (c.cls === 'mistake' || c.cls === 'blunder') && c.moverBefore >= 12)
+      .filter((c) => isFault(c.cls) && c.moverBefore >= 12)
       .sort((a, b) => b.diff - a.diff)
       .slice(0, this.maxPerGame);
 
@@ -106,8 +106,8 @@ export class TrainingService {
           this.reviews.evaluate(c.m.after, preset.deep, signal, 1),
         ]);
         if (!before.bestMove || before.bestMove === c.uci) return null;
-        const verdict = this.reviews.judge(before, after, color, c.uci, c.m.before);
-        if (verdict.cls !== 'mistake' && verdict.cls !== 'blunder') return null;
+        const verdict = this.reviews.judge(before, after, color, c.uci, c.m.before, evals[c.i - 1]);
+        if (!isFault(verdict.cls)) return null;
 
         const prev = c.i > 0 ? history[c.i - 1] : null;
         return {

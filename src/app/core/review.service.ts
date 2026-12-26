@@ -3,7 +3,7 @@ import { Chess } from 'chess.js';
 import { gameAccuracy } from './accuracy';
 import { EngineService, EvalOptions } from './engine.service';
 import { EvalStore } from './eval-store';
-import { GameReview, MoveClass, PositionEval, ReviewedMove, Side } from './models';
+import { GameReview, MoveClass, PositionEval, ReviewedMove, Side, isFault } from './models';
 
 /** Probabilité de gain (0–100) pour les Blancs à partir des centipions (formule Lichess). */
 export function winPct(cp: number): number {
@@ -21,10 +21,22 @@ export function classify(loss: number, isBest: boolean): MoveClass {
   return 'blunder';
 }
 
+/**
+ * Une faute (plus de 10 points de % perdus) est un « coup manqué » dans deux cas (chances de gain du joueur, 0–100) :
+ * - l'adversaire venait de se tromper (au moins 10 points offerts), le joueur tenait l'avantage (≥ 60 %) et le laisse
+ *   filer, mais sa position n'est ni perdante (≥ 40 %) ni nettement pire qu'avant le cadeau (5 points de tolérance) ;
+ * - un mat forcé est manqué, mais la position reste gagnante (≥ 70 %).
+ * Perdre un avantage construit de longue date, ou passer d'égal à perdant, reste une erreur ou une gaffe.
+ */
+export function isMiss(before: number, after: number, previous: number | null, mateMissed: boolean): boolean {
+  if (mateMissed && after >= 70) return true;
+  return previous !== null && before - previous >= 10 && before >= 60 && after >= 40 && after >= previous - 5;
+}
+
 const clampCp = (cp: number) => Math.max(-1000, Math.min(1000, cp));
 
 const emptyCounts = (): Record<MoveClass, number> => ({
-  brilliant: 0, great: 0, best: 0, excellent: 0, good: 0, book: 0, inaccuracy: 0, mistake: 0, blunder: 0,
+  brilliant: 0, great: 0, best: 0, excellent: 0, good: 0, book: 0, inaccuracy: 0, miss: 0, mistake: 0, blunder: 0,
 });
 
 const PIECE_VALUE: Record<string, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
@@ -67,7 +79,7 @@ export class ReviewService {
 
     const moves: ReviewedMove[] = history.map((m, i) => {
       const uci = m.from + m.to + (m.promotion ?? '');
-      const { cls, diff } = this.judge(evals[i], evals[i + 1], m.color, uci, m.before);
+      const { cls, diff } = this.judge(evals[i], evals[i + 1], m.color, uci, m.before, evals[i - 1]);
 
       counts[m.color][cls]++;
 
@@ -241,6 +253,9 @@ export class ReviewService {
    * Compare l'évaluation avant/après un coup et le classe du point de vue du joueur.
    * - Brillant : coup (quasi) parfait qui sacrifie une pièce, sans que la position soit déjà gagnée.
    * - Grand coup : coup du moteur dont la 2e meilleure option est nettement moins bonne (coup « unique »).
+   * - Coup manqué : occasion laissée passer sans se mettre en danger (voir `isMiss`), au lieu d'erreur ou gaffe.
+   *
+   * `previous` est l'évaluation avant le dernier coup adverse ; sans elle, seuls les mats manqués sont reconnus.
    */
   judge(
     before: PositionEval,
@@ -248,6 +263,7 @@ export class ReviewService {
     color: Side,
     uci: string,
     fenBefore: string,
+    previous?: PositionEval | null,
   ): { cls: MoveClass; diff: number } {
     const mover = (cp: number) => (color === 'w' ? winPct(cp) : 100 - winPct(cp));
     const moverBefore = mover(before.cp);
@@ -262,6 +278,9 @@ export class ReviewService {
       } else if (isBest && before.secondCp != null && moverBefore - mover(before.secondCp) >= 15) {
         cls = 'great';
       }
+    } else if (isFault(cls)) {
+      const mateMissed = before.mate != null && (color === 'w' ? before.mate > 0 : before.mate < 0);
+      if (isMiss(moverBefore, moverAfter, previous ? mover(previous.cp) : null, mateMissed)) cls = 'miss';
     }
     return { cls, diff };
   }

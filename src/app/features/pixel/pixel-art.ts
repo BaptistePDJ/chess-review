@@ -31,6 +31,7 @@ const GLYPHS: Record<MoveClass, string[]> = {
   good: ['......XX', '.....XX.', 'XX..XX..', '.XXXX...', '..XX....'],
   book: ['.XX.....XX.', 'XXXXX.XXXXX', 'XX..X.X..XX', 'XXXXX.XXXXX', 'XX..X.X..XX', 'XXXXX.XXXXX', '....XXX....'],
   inaccuracy: ['.XXX..XX', 'XX.XX.XX', '...XX.XX', '..XX..XX', '..XX..XX', '........', '..XX..XX'],
+  miss: ['XX...XX', 'XXX.XXX', '.XXXXX.', '..XXX..', '.XXXXX.', 'XXX.XXX', 'XX...XX'],
   mistake: ['.XXX.', 'XX.XX', '...XX', '..XX.', '..XX.', '.....', '..XX.'],
   blunder: ['.XXX..XXX.', 'XX.XXXX.XX', '...XX...XX', '..XX...XX.', '..XX...XX.', '..........', '..XX...XX.'],
 };
@@ -43,6 +44,7 @@ export const MOVE_COLORS: Record<MoveClass, [string, string]> = {
   good: ['#a49dd0', '#6f67a3'],
   book: ['#c4a27a', '#8c6c47'],
   inaccuracy: ['#ffd25a', '#c99a1f'],
+  miss: ['#ff8fd6', '#b9508f'],
   mistake: ['#ff9a4d', '#c8641e'],
   blunder: ['#ff5a6e', '#b8303f'],
 };

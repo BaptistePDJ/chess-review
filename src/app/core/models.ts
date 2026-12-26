@@ -30,7 +30,10 @@ export interface PositionEval {
   lines?: { cp: number; mate: number | null; pv: string[] }[];
 }
 
-export type MoveClass = 'brilliant' | 'great' | 'best' | 'excellent' | 'good' | 'book' | 'inaccuracy' | 'mistake' | 'blunder';
+export type MoveClass = 'brilliant' | 'great' | 'best' | 'excellent' | 'good' | 'book' | 'inaccuracy' | 'miss' | 'mistake' | 'blunder';
+
+/** Fautes nettes (plus de 10 points de % perdus) : celles qu'on retravaille en exercice et qu'on compte dans les statistiques. */
+export const isFault = (cls: MoveClass | null): boolean => cls === 'miss' || cls === 'mistake' || cls === 'blunder';
 
 export type Side = 'w' | 'b';
 
@@ -88,6 +91,7 @@ export const MOVE_LABELS: Record<MoveClass, string> = {
   good: 'Bon',
   book: 'Théorique',
   inaccuracy: 'Imprécision',
+  miss: 'Coup manqué',
   mistake: 'Erreur',
   blunder: 'Gaffe',
 };
@@ -100,6 +104,7 @@ export const MOVE_LABELS_PLURAL: Record<MoveClass, string> = {
   good: 'bons',
   book: 'théoriques',
   inaccuracy: 'imprécisions',
+  miss: 'coups manqués',
   mistake: 'erreurs',
   blunder: 'gaffes',
 };

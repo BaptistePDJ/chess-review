@@ -17,7 +17,7 @@ import { explainAttempt, faultKind } from '../src/app/core/explain';
 import { ChessComGame, PositionEval, outcomeFor } from '../src/app/core/models';
 import { parsePgnText } from '../src/app/core/pgn-import';
 import { EngineService } from '../src/app/core/engine.service';
-import { ReviewService, winPct } from '../src/app/core/review.service';
+import { ReviewService, isMiss, winPct } from '../src/app/core/review.service';
 import { openingFromPgn, phaseOf } from '../src/app/core/stats.service';
 
 const ev = (cp: number, bestMove = '', secondCp: number | null = null): PositionEval => ({ cp, mate: null, bestMove, secondCp });
@@ -54,6 +54,27 @@ test('classement des coups : meilleur, gaffe, imprécision, grand coup', () => {
   assert.equal(reviews.judge(ev(0, 'e2e4', -400), ev(0), 'w', 'e2e4', START).cls, 'great');
   // Point de vue des Noirs : l'évaluation (Blancs) qui monte est une perte pour eux.
   assert.equal(reviews.judge(ev(-100, 'e7e5'), ev(600), 'b', 'f7f6', START).cls, 'blunder');
+});
+
+test('coup manqué : occasion offerte et laissée passer, sans se mettre en danger', () => {
+  const judge = (prev: number | null, before: number, after: number, color: 'w' | 'b' = 'w', mate: number | null = null) =>
+    reviews.judge({ ...ev(before, 'e2e4'), mate }, ev(after), color, 'a2a3', START, prev === null ? null : ev(prev)).cls;
+  // L'adversaire passe de 0 à +500 pour moi, je reviens à l'égalité.
+  assert.equal(judge(0, 500, 0), 'miss');
+  assert.equal(judge(0, -500, 0, 'b'), 'miss');
+  // L'avantage était acquis avant le dernier coup adverse : je gâche, c'est une gaffe.
+  assert.equal(judge(500, 500, 0), 'blunder');
+  // Le cadeau est rendu et la position devient perdante : gaffe.
+  assert.equal(judge(0, 500, -400), 'blunder');
+  // Sans évaluation précédente (exercice), on garde le classement par perte.
+  assert.equal(judge(null, 500, 0), 'blunder');
+  // Mat forcé manqué, position toujours gagnante ; un mat subi n'est pas une occasion.
+  assert.equal(judge(10000, 10000, 400, 'w', 3), 'miss');
+  assert.equal(judge(10000, 10000, 0, 'w', 3), 'blunder');
+  // Petite perte ou coup du moteur : jamais « manqué ».
+  assert.equal(judge(0, 500, 450), 'good');
+  // Bien pire qu'avant le cadeau : ce n'est plus une simple occasion.
+  assert.equal(isMiss(90, 45, 60, false), false);
 });
 
 test('import PGN : en-têtes, plusieurs parties, erreurs', () => {
@@ -125,7 +146,7 @@ async function reviewWith(pgn: string, cpAt: (i: number) => number) {
     san: m.san, uci: m.from + m.to, from: m.from, to: m.to, color: m.color, fenBefore: m.before, fenAfter: m.after,
     cls: 'best' as const, loss: 0, bestSan: '', bestUci: '',
   }));
-  const zero = { brilliant: 0, great: 0, best: 0, excellent: 0, good: 0, book: 0, inaccuracy: 0, mistake: 0, blunder: 0 };
+  const zero = { brilliant: 0, great: 0, best: 0, excellent: 0, good: 0, book: 0, inaccuracy: 0, miss: 0, mistake: 0, blunder: 0 };
   return { moves, fens, evals, accuracy: { w: 90, b: 80 }, acpl: { w: 10, b: 20 }, counts: { w: { ...zero }, b: { ...zero } } };
 }
 

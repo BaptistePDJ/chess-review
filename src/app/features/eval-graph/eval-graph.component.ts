@@ -38,7 +38,7 @@ export interface GraphMark { ply: number; cls: string; mine: boolean }
     .mk { position: absolute; width: 7px; height: 7px; margin: -3.5px 0 0 -3.5px; border-radius: 50%; pointer-events: none;
           box-shadow: 0 0 0 1.5px #0e0b20; opacity: .55; }
     .mk.mine { width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; opacity: 1; }
-    .mk.blunder { background: var(--blunder); } .mk.mistake { background: var(--mistake); } .mk.inaccuracy { background: var(--inaccuracy); }
+    .mk.blunder { background: var(--blunder); } .mk.miss { background: var(--miss); } .mk.mistake { background: var(--mistake); } .mk.inaccuracy { background: var(--inaccuracy); }
     .mk.brilliant { background: var(--brilliant, #26c2a3); } .mk.great { background: var(--great, #5c8bb0); }
   `],
 })

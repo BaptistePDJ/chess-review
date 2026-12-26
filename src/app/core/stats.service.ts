@@ -1,5 +1,5 @@
 import { Injectable, signal } from '@angular/core';
-import { ChessComGame, GameReview, MoveClass, Side, outcomeFor } from './models';
+import { ChessComGame, GameReview, MoveClass, Side, isFault, outcomeFor } from './models';
 import { winPct } from './review.service';
 
 export type Phase = 'opening' | 'middlegame' | 'endgame';
@@ -24,7 +24,7 @@ export interface GameStat {
   phases: Record<Phase, { acc: number; moves: number }>;
   opening: string;
   depth: number;
-  /** Fautes (erreurs + gaffes) du joueur commises en manque de temps (< 15 % du temps de base ou < 20 s), si pendules connues. */
+  /** Fautes (erreurs, gaffes et coups manqués) du joueur commises en manque de temps (< 15 % du temps de base ou < 20 s), si pendules connues. */
   timeTroubleFaults?: number;
   faults?: number;
   /** Sortie du livre d'ouvertures : coup (demi-coup) de sortie, qui en sort, et évolution de mes chances 10 demi-coups après. */
@@ -85,7 +85,7 @@ export class StatsService {
     const base = parseInt(game.time_control?.split('+')[0] ?? '', 10);
     if (game.time_class !== 'daily' && clocks.length === review.moves.length && base > 0) {
       timeTroubleFaults = review.moves.filter(
-        (m, i) => m.color === color && (m.cls === 'mistake' || m.cls === 'blunder') && (i >= 2 ? clocks[i - 2] : base) < Math.max(20, base * 0.15),
+        (m, i) => m.color === color && isFault(m.cls) && (i >= 2 ? clocks[i - 2] : base) < Math.max(20, base * 0.15),
       ).length;
     }
     let afterBook: GameStat['afterBook'];
@@ -107,7 +107,7 @@ export class StatsService {
       accuracy: review.accuracy[color],
       opponentAccuracy: review.accuracy[white ? 'b' : 'w'],
       acpl: review.acpl[color],
-      counts: { brilliant: c.brilliant, great: c.great, inaccuracy: c.inaccuracy, mistake: c.mistake, blunder: c.blunder },
+      counts: { brilliant: c.brilliant, great: c.great, inaccuracy: c.inaccuracy, miss: c.miss, mistake: c.mistake, blunder: c.blunder },
       phases: {
         opening: { acc: phases.opening.moves ? phases.opening.sum / phases.opening.moves : 0, moves: phases.opening.moves },
         middlegame: { acc: phases.middlegame.moves ? phases.middlegame.sum / phases.middlegame.moves : 0, moves: phases.middlegame.moves },
@@ -116,7 +116,7 @@ export class StatsService {
       opening: opening || openingFromPgn(game.pgn),
       depth,
       timeTroubleFaults,
-      faults: (c.mistake ?? 0) + (c.blunder ?? 0),
+      faults: (c.miss ?? 0) + (c.mistake ?? 0) + (c.blunder ?? 0),
       afterBook,
     };
     const list = this.all().filter((s) => !(s.id === stat.id && s.user === user));

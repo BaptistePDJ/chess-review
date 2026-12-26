@@ -152,7 +152,11 @@ export function explainAttempt(p: AttemptCtx): string[] {
       } else if (r.check) {
         lines.push(`L'adversaire peut répondre ${r.san} avec échec, et prend l'initiative.`);
       } else {
-        lines.push(`L'adversaire peut répondre ${r.san}, qui lui donne une position nettement meilleure.`);
+        // Coup manqué, par exemple : l'avantage a fondu, mais l'adversaire n'est pas mieux pour autant.
+        const stillFine = (p.color === 'w' ? p.evalAfter.cp : -p.evalAfter.cp) >= -50;
+        lines.push(stillFine
+          ? `L'adversaire peut répondre ${r.san} et limiter les dégâts.`
+          : `L'adversaire peut répondre ${r.san}, qui lui donne une position nettement meilleure.`);
       }
     } catch {
       /* variante illisible : on ignore */
