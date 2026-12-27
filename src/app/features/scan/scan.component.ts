@@ -10,7 +10,7 @@ const EMPTY = Array<string>(64).fill('');
 /** Taille d'une case dans l'image de comparaison. */
 const CROP_SQ = 72;
 /** En dessous de cette certitude, la case est entourée pour être vérifiée. */
-const DOUBT = 0.8;
+const DOUBT = 0.9;
 /** En dessous, on montre d'abord le cadre à l'utilisateur au lieu de lire directement. */
 const FOUND = 0.55;
 

@@ -94,6 +94,46 @@ personnalisées (en-tête `FEN`) sont gérées ; les variantes (Chess960, etc.) 
 Le « point de vue » détermine ton camp (orientation, tes erreurs, Elo) : automatique = ton pseudo chess.com s'il figure dans la partie, sinon les Blancs.
 Les analyses sont mises en cache comme les autres parties. Le parseur est dans `core/pgn-import.ts`.
 
+## Scanner un échiquier (onglet « Parties »)
+
+« Scanner un échiquier » : photo (vrai échiquier, livre, écran) ou image de la galerie → position → analyse. On peut
+aussi placer les pièces à la main.
+
+1. **Cadre** : l'appli cherche les quatre coins. Si elle n'est pas sûre d'elle, elle montre le cadre à ajuster (loupe sous le doigt).
+2. **Vérification** : les cases lues sans certitude sont entourées en orange ; « 👁 Photo » montre l'échiquier photographié
+   à la même place ; toucher une case puis une pièce la corrige. « ⇅ Côtés » et « ⟳ 90° » corrigent le sens.
+3. **Trait** : à indiquer (une photo ne le dit pas). Roques supposés possibles si roi et tour sont chez eux, à décocher sinon.
+   Une position impossible (roi manquant, camp adverse en échec…) est expliquée et ne s'analyse pas.
+4. **Analyse** : évaluation, meilleur coup, trois meilleures lignes, exploration libre ou contre le moteur, comme dans un bilan.
+   « 💾 Enregistrer » garde la position affichée (celle du scan ou celle atteinte en explorant) dans « Mes positions »
+   (`localStorage`, 200 au plus ; incluses dans la sauvegarde et la synchronisation).
+
+Tout tourne sur le téléphone (`core/scan/`) : deux petits réseaux (`src/assets/scan/`, 21 Mo) exécutés par onnxruntime-web,
+chargés au premier scan. `corners.onnx` trouve les coins ; l'échiquier est redressé (320×352) ; `pieces.onnx` lit les 64 cases
+d'un coup, avec leur voisinage. Les scripts d'entraînement sont dans `scripts/scan/`.
+
+**Fiabilité mesurée** (code de l'appli, images jamais vues à l'entraînement) :
+
+| Cas | Images | Échiquier trouvé | Cases justes | Positions lues sans aucune faute |
+| --- | --- | --- | --- | --- |
+| Écran, dessins de chess.com (appris, sur d'autres images) | 60 | 55 | 99,97 % | 57 |
+| Écran, dessins de pièces inconnus | 50 | 47 | 99,5 % | 47 |
+| Livre, dessins de pièces inconnus | 50 | 47 | 99,8 % | 45 |
+| Vrai échiquier, pièces jamais vues (photos) | 31 | 31 | 95,5 % | 6 (en général 3 cases à corriger) |
+| Rendus 3D, pièces jamais vues | 50 | 48 | 94,5 % | 16 (en général 2 cases à corriger) |
+
+- Écrans et livres sont des images fabriquées (perspective, flou, moiré, ombres), pas de vraies photos : à confirmer à l'usage.
+  Les échiquiers mal cadrés sont surtout ceux qui sortent de l'image.
+- Les 31 photos montrent un seul jeu (Staunton en plastique, tapis vert), sous un seul angle. Un jeu fantaisie, ou une prise de vue
+  rasante qui cache des pièces, se lira nettement moins bien.
+- Sur un vrai échiquier, environ 7 fautes sur 10 sont entourées en orange : relire toute la position reste nécessaire.
+
+Données d'entraînement : [Chessboard renders](https://huggingface.co/datasets/PeterAM4/chessboard-renders) (Peter A. Massih, CC BY 4.0) ;
+[photos annotées](https://huggingface.co/datasets/dopaul/chess-pieces-merged) et [contours](https://huggingface.co/datasets/dopaul/chess-board-segmentation)
+(dopaul, via Roboflow, CC BY 4.0) ; écrans et diagrammes fabriqués avec les dessins de pièces de PyChess et Scid.
+Photos de test : [chess-pieces-mjzgj](https://universe.roboflow.com/roboflow-100/chess-pieces-mjzgj) (Roboflow 100, CC BY 4.0).
+Base des réseaux : RegNetX-400MF de `pycls` (MIT), via timm.
+
 ## Ouvertures (onglet « Ouvertures »)
 
 Données : base [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings) (domaine public, CC0), 3 865 lignes

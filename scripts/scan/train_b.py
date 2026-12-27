@@ -1,4 +1,3 @@
-import copy
 import torch
 import numpy as np
 import time
@@ -18,17 +17,64 @@ fl = [(i, j) for i, x in enumerate(X) for j in range(len(x))]
 kind = np.concatenate(K)
 r3 = np.where(kind == 0)[0]
 r2 = np.where(kind == 1)[0]
-tr, te = real_split()
-RB, RG = R["B"], R["G"]
+FT = len(sys.argv) > 3  # deuxième passe : repart de board.pt, avec les photos réelles de real_b.py
+if FT:
+    from real_c import garde
+
+    R = np.load("real_b.npz")
+    RB, RG = R["B"], R["G"]
+    tr = np.array([i for i, n in enumerate(R["N"]) if not garde(n)])
+    te = np.array([i for i, n in enumerate(R["N"]) if garde(n)])
 cc = [(i, j) for i, x in enumerate(X) if "s2d_c" in str(x.filename) for j in range(len(x))]
 print("chess.com", len(cc))
-print(len(r3), len(r2), len(tr), flush=True)
+print(len(r3), len(r2), flush=True)
+
+
+def motif(im, g, rng):  # logo ou inscription imprimés sur une case vide : ce n'est pas une pièce
+    e = np.argwhere(g == 0)
+    im = im.copy()
+    col = tuple(
+        int(v)
+        for v in ([20, 80, 60], [30, 30, 30], [240, 240, 230], [150, 30, 30], [40, 60, 140])[rng.integers(5)]
+    )
+    for r, c in e[rng.permutation(len(e))[: int(rng.integers(1, 3))]]:
+        a = np.zeros((96, 96), np.uint8)
+        k = rng.random()
+        if k < 0.4:
+            for i in range(4):
+                for j in range(4):
+                    if (i + j) % 2:
+                        a[12 + 18 * i : 30 + 18 * i, 12 + 18 * j : 30 + 18 * j] = 255
+        elif k < 0.7:
+            cv2.circle(
+                a,
+                (48, 48),
+                int(rng.integers(18, 38)),
+                255,
+                int(rng.integers(3, 9)) if rng.random() < 0.6 else -1,
+            )
+            cv2.putText(
+                a, "CHESS"[int(rng.integers(5))], (34, 62), 0, 1.4, int(255 * (rng.random() < 0.5)), 4
+            )
+        else:
+            cv2.putText(a, "US CHESS FIDE CLUB".split()[int(rng.integers(4))], (4, 58), 0, 0.9, 255, 3)
+        a = cv2.warpAffine(
+            a,
+            cv2.getRotationMatrix2D(
+                (48, 48), rng.uniform(0, 360) if rng.random() < 0.6 else 0, rng.uniform(0.6, 1)
+            ),
+            (96, 96),
+        )
+        a = cv2.resize(a, (32, 32), interpolation=cv2.INTER_AREA)[..., None] / 255 * rng.uniform(0.6, 1)
+        s = np.s_[32 * r + 64 : 32 * r + 96, 32 * c + 32 : 32 * c + 64]
+        im[s] = (im[s] * (1 - a) + np.array(col) * a).astype(np.uint8)
+    return im
 
 
 def mk(rng):
     u = rng.random()
     f = u >= 0.62
-    if u < 0.08:
+    if FT and u < 0.14:
         i = tr[rng.integers(len(tr))]
         im, g = RB[i][rng.integers(4)], RG[i]
     elif u > 0.89:
@@ -37,6 +83,8 @@ def mk(rng):
     else:
         a, b = fl[(r2 if f else r3)[rng.integers(len(r2) if f else len(r3))]]
         im, g = X[a][b], Y[a][b]
+    if not f and rng.random() < 0.35:
+        im = motif(im, g, rng)
     if not f and rng.random() < 0.5:
         im, g = im[:, ::-1], g[:, ::-1]
     s = rng.uniform(0.97, 1.03)
@@ -51,11 +99,15 @@ def mk(rng):
     return im, g.astype(np.int64), np.float32(f)
 
 
-m = BoardNet().to(memory_format=torch.channels_last)
+m = BoardNet(not FT)
+if FT:
+    m.load_state_dict(torch.load("board.pt"))
+m = m.to(memory_format=torch.channels_last)
+import copy
 
 ema = copy.deepcopy(m).eval()
 o = torch.optim.AdamW(m.parameters(), 1e-3, weight_decay=0.03, fused=True)
-sc = torch.optim.lr_scheduler.OneCycleLR(o, 2e-3, STEPS, pct_start=0.1)
+sc = torch.optim.lr_scheduler.OneCycleLR(o, 8e-4 if FT else 2e-3, STEPS, pct_start=0.1)
 w = torch.ones(13)
 w[0] = 0.4
 
@@ -64,7 +116,7 @@ def ev(m):
     m.eval()
     out = []
     with torch.no_grad():
-        for n in ("t_test_iid", "t_test_unseen_pieces", "h2d_900", "h_cc", "real"):
+        for n in ("t_test_iid", "t_test_unseen_pieces", "h2d_900", "h_cc") + (("real",) if FT else ()):
             if n == "real":
                 x, g = RB[te][:, 0], RG[te]
             else:
@@ -107,7 +159,7 @@ for k, (x, g, f) in enumerate(loader(mk, STEPS, BS)):
                 a.copy_(b)
     if k % 50 == 0:
         print(k, round(L, 3), round((k + 1) * BS / (time.time() - t), 1), "img/s", flush=True)
-    if k % 1000 == 999 or k == STEPS - 1:
+    if k % 400 == 399 or k == STEPS - 1:
         print(k, ev(ema), flush=True)
-        torch.save(ema.state_dict(), "board.pt")
+        torch.save(ema.state_dict(), "board2.pt" if FT else "board.pt")
 print("fin", flush=True)

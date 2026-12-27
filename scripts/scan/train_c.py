@@ -10,6 +10,7 @@ cv2.setNumThreads(1)
 torch.set_num_threads(int(sys.argv[2]))
 torch.set_flush_denormal(True)
 np.random.seed(1)
+OUT = "corner2.pt" if len(sys.argv) > 3 else "corner.pt"
 STEPS = int(sys.argv[1])
 BS = 24
 X, Y, K = load("Q")
@@ -17,8 +18,6 @@ fl = [(i, j) for i, x in enumerate(X) for j in range(len(x))]
 kind = np.concatenate(K)
 r3 = np.where(kind == 0)[0]
 r2 = np.where(kind == 1)[0]
-tr, te = real_split()
-print(len(r3), len(r2), len(tr), flush=True)
 gy, gx = np.mgrid[0:80, 0:80].astype(np.float32)
 
 
@@ -34,7 +33,7 @@ def target(q):
 
 def mk(rng):
     u = rng.random()
-    if u < 0.1:
+    if u < 0.2:
         i = tr[rng.integers(len(tr))]
         im, q = RL[i], RQ[i]
     else:
@@ -54,12 +53,19 @@ def mk(rng):
     return photo(im, rng), h, m
 
 
-RL, RQ = R["L"], R["Q"]
+from real_c import garde
+
+RC = np.load("real_c.npz")
+RL, RQ = RC["L"], RC["Q"]
+tr = np.array([i for i, n in enumerate(RC["N"]) if not garde(n)])
+FT = len(sys.argv) > 3  # reprise courte depuis corner.pt
 m = CornerNet()
 torch.nn.init.constant_(m.out.bias, -3.0)
+if FT:
+    m.load_state_dict(torch.load("corner.pt"))
 m = m.to(memory_format=torch.channels_last)
 o = torch.optim.AdamW(m.parameters(), 1e-3, weight_decay=0.02, fused=True)
-sc = torch.optim.lr_scheduler.OneCycleLR(o, 1.5e-3, STEPS, pct_start=0.1)
+sc = torch.optim.lr_scheduler.OneCycleLR(o, 5e-4 if FT else 1.5e-3, STEPS, pct_start=0.1)
 t = time.time()
 L = 0
 for k, (x, h, mk_) in enumerate(loader(mk, STEPS, BS)):
@@ -80,6 +86,6 @@ for k, (x, h, mk_) in enumerate(loader(mk, STEPS, BS)):
     if k % 50 == 0:
         print(k, round(L, 3), round((k + 1) * BS / (time.time() - t), 1), "img/s", flush=True)
     if k % 500 == 499:
-        torch.save(m.state_dict(), "corner.pt")
-torch.save(m.state_dict(), "corner.pt")
+        torch.save(m.state_dict(), OUT)
+torch.save(m.state_dict(), OUT)
 print("fin", flush=True)

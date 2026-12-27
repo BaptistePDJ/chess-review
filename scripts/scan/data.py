@@ -5,14 +5,6 @@ import threading
 import queue
 import torch
 
-R = np.load("real.npz")
-
-
-def real_split():
-    n = len(R["N"])
-    te = np.array([i % 5 == 0 for i in range(n)])
-    return np.where(~te)[0], np.where(te)[0]
-
 
 def photo(x, rng, strong=True):  # x uint8 HWC
     x = x.astype(np.float32)

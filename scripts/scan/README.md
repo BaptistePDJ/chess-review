@@ -18,10 +18,12 @@ python -m venv v && v/bin/pip install torch timm onnx onnxruntime opencv-python-
 
 Puis, dans l'ordre :
 
-1. `sets.py` : jeux de pièces en deux dimensions. `real.py` : photos réelles étiquetées.
-2. `build.py` : rendus en trois dimensions, écrans et pages de livre fabriqués. `chesscom.py` : écrans aux dessins de chess.com.
-3. `train_c.py 2200 4` (coins) et `train_b.py 2600 4` (pièces) : nombre d'étapes, nombre de cœurs.
-4. `export.py ../../src/assets/scan cb` : export ONNX, poids en demi-précision.
+1. `sets.py` : jeux de pièces en deux dimensions. `build.py` : rendus en trois dimensions, écrans et pages de livre fabriqués.
+   `chesscom.py` : écrans aux dessins de chess.com. `real_c.py` : photos réelles et leurs coins.
+2. `train_c.py 2200 4` (coins) et `train_b.py 2600 4` (pièces) : nombre d'étapes, nombre de cœurs. Résultat : `corner.pt`, `board.pt`.
+3. `real_b.py` : photos réelles et leurs pièces, étiquetées avec l'aide des deux réseaux (le jeu d'origine contient des erreurs).
+4. Reprises courtes : `train_c.py 400 4 ft` et `train_b.py 700 4 ft`. Résultat : `corner2.pt`, `board2.pt`, à renommer sans le 2.
+5. `export.py ../../src/assets/scan cb` : export ONNX, poids en demi-précision.
 
 `common.py` et `net.py` fixent la géométrie et l'entrée des réseaux : `src/app/core/scan/geometry.ts` doit rester d'accord avec eux.
-Une photo sur cinq (`data.real_split`), trois jeux de dessins (`gen2d.HOLD`) et une image chess.com sur quatre ne servent jamais à l'entraînement.
+Une photo sur cinq (`real_c.garde`), trois jeux de dessins (`gen2d.HOLD`) et une image chess.com sur quatre ne servent jamais à l'entraînement.
