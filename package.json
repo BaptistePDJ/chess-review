@@ -2,7 +2,7 @@
   "name": "chess-review",
   "version": "0.1.0",
   "scripts": {
-    "postinstall": "node scripts/copy-stockfish.mjs",
+    "postinstall": "node scripts/copy-stockfish.mjs && node scripts/copy-ort.mjs",
     "start": "ng serve",
     "build": "ng build",
     "android": "ng build && cap sync android",
@@ -25,6 +25,7 @@
     "@fontsource/dm-sans": "^5.3.1",
     "chess.js": "^1.0.0",
     "chessground": "^9.0.0",
+    "onnxruntime-web": "^1.31.1",
     "rxjs": "~7.8.0",
     "stockfish": "^19.0.0",
     "tslib": "^2.3.0",

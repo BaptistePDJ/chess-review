@@ -3,6 +3,8 @@ dist
 .angular
 src/assets/stockfish/*
 !src/assets/stockfish/.gitkeep
+src/assets/ort/*
+!src/assets/ort/.gitkeep
 *.apk
 
 # Fichiers système et éditeurs

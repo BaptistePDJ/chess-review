@@ -1,8 +1,9 @@
 import { Component, ElementRef, HostListener, OnDestroy, computed, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
 import { Chess } from 'chess.js';
 import {
-  ChessComGame, ExploredMove, ExploreState, GameReview, MOVE_LABELS, MOVE_LABELS_PLURAL, MoveClass, PositionEval, ReviewedMove, TrainingProblem, isFault,
+  ChessComGame, ExploredMove, ExploreState, GameReview, MOVE_LABELS, MOVE_LABELS_PLURAL, MoveClass, PositionEval, ReviewedMove, TrainingProblem, isFault, Side,
 } from '../../core/models';
+import { POSITION, SavedPositionsService } from '../../core/saved-positions.service';
 import { EngineService } from '../../core/engine.service';
 import { SettingsService } from '../../core/settings.service';
 import { SoundService } from '../../core/sound.service';
@@ -78,7 +79,21 @@ function formatEval(e: PositionEval | null | undefined): string {
           <button (click)="nav(999)" [disabled]="!review()" aria-label="Fin">⏭</button>
         </div>
 
-        @if (review()) {
+        @if (isPosition()) {
+          @if (review()) {
+            <div class="tools two">
+              <button class="toggle" [class.on]="showBest()" (click)="showBest.set(!showBest())" [attr.aria-pressed]="showBest()">➚ Meilleur coup</button>
+              <button (click)="flipped.set(!flipped())">⇅ Retourner</button>
+              <button (click)="editPosition.emit({ fen: fen(), bottom: bottomSide() })">✎ Modifier</button>
+              <button class="save" [disabled]="isSaved()" (click)="save()">{{ isSaved() ? '✓ Enregistrée' : '💾 Enregistrer' }}</button>
+            </div>
+            @if (!explore()) {
+              <p class="hint">Joue un coup sur l'échiquier pour explorer
+                <button class="toggle small-t" [class.on]="vsEngine()" (click)="vsEngine.set(!vsEngine())" [attr.aria-pressed]="vsEngine()"
+                        title="Stockfish répond à chacun de tes coups">🤖 {{ vsEngine() ? 'le moteur répondra' : 'ou joue contre le moteur' }}</button></p>
+            }
+          }
+        } @else if (review()) {
           <div class="tools">
             <button class="toggle" [class.on]="showBest()" (click)="showBest.set(!showBest())" [attr.aria-pressed]="showBest()">
               ➚ Meilleur
@@ -184,7 +199,11 @@ function formatEval(e: PositionEval | null | undefined): string {
                   </div>
                 }
               } @else {
-                <span class="muted">Position de départ. Avance avec ▶ ou touche un coup de la liste.</span>
+                @if (isPosition()) {
+                  <div class="coach-head"><strong>{{ positionVerdict() }}</strong><span class="coach-eval">{{ evalLabel() }}</span></div>
+                } @else {
+                  <span class="muted">Position de départ. Avance avec ▶ ou touche un coup de la liste.</span>
+                }
               }
             }
             <div class="deep">
@@ -219,7 +238,7 @@ function formatEval(e: PositionEval | null | undefined): string {
           </div>
         }
 
-        @if (review(); as r) {
+        @if (gameReview(); as r) {
           <app-eval-graph [label]="graphLabel()" [points]="graph()" [current]="ply()" [marks]="graphMarks()" [phases]="phaseBounds()" (select)="goUser($event)" />
           @if (timeUse(); as tu) {
             <div class="time-use">
@@ -252,7 +271,7 @@ function formatEval(e: PositionEval | null | undefined): string {
           </div>
         }
 
-        @if (review(); as r) {
+        @if (gameReview(); as r) {
           <div class="summary">
             @for (side of sides(); track side.key) {
               <div class="card">
@@ -342,11 +361,13 @@ function formatEval(e: PositionEval | null | undefined): string {
                     title="Lit à voix haute le commentaire de chaque coup">🗣 Commentaire vocal</button>
           }
           <div class="actions">
+          @if (!isPosition()) {
           <button (click)="copyPgn()" [disabled]="!review()">{{ copied() ? '✓ PGN copié' : 'Copier le PGN annoté' }}</button>
           @if (speech.available) {
             <button (click)="listen()" [disabled]="!review()">{{ speech.speaking() ? '■ Arrêter la lecture' : '🔈 Écouter le bilan' }}</button>
           }
           <button (click)="share()" [disabled]="!review()">{{ shared() ? '✓ Bilan copié' : '↗ Partager le bilan' }}</button>
+          }
           <button (click)="copyFen()">{{ fenCopied() ? '✓ Position copiée' : 'Copier la position' }}</button>
           <a class="ext" [href]="lichessUrl()" target="_blank" rel="noopener">Position sur Lichess ↗</a>
           @if (game().url.startsWith('https://www.chess.com/')) {
@@ -416,6 +437,7 @@ function formatEval(e: PositionEval | null | undefined): string {
     .controls .play { font-size: 1.05rem; line-height: 1; }
     .controls button.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); box-shadow: 0 3px 0 var(--accent-deep); }
     .tools { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .4rem; }
+    .tools.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .tools button { padding: .45rem .3rem; font-size: .88rem; white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
     @media (max-width: 360px) { .tools button { font-size: .76rem; padding-inline: .15rem; } }
     .coach { background: var(--panel); box-shadow: 0 4px 0 var(--depth); border-radius: var(--radius); padding: .7rem .8rem; display: grid; gap: .35rem; min-height: 3.2rem; }
@@ -484,6 +506,36 @@ export class ReviewComponent implements OnDestroy {
   username = input.required<string>();
   /** « Étudier cette ouverture » : ouvre l'onglet Ouvertures sur la famille reconnue. */
   studyOpening = output<{ family: string; color: 'w' | 'b' }>();
+
+  /** « Modifier » une position scannée : retour à l'écran de correction. */
+  editPosition = output<{ fen: string; bottom: Side }>();
+
+  private saved = inject(SavedPositionsService);
+  /** Position seule (scannée ou enregistrée), sans partie autour. */
+  isPosition = computed(() => this.game().time_class === POSITION);
+  gameReview = computed(() => (this.isPosition() ? null : this.review()));
+  isSaved = computed(() => this.saved.has(this.fen()));
+
+  /** Enregistre la position affichée : celle du scan, ou celle atteinte en explorant. */
+  save(): void {
+    const date = Date.now();
+    const name = `Position du ${new Date(date).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}`;
+    if (!this.saved.save({ fen: this.fen(), name, date, bottom: this.bottomSide() })) {
+      this.error.set("Impossible d'enregistrer la position (stockage plein ?).");
+    }
+  }
+
+  /** Qui est mieux et qui joue, en une phrase. */
+  positionVerdict = computed(() => {
+    const e = this.review()?.evals[0];
+    if (!e) return '';
+    const who = this.toMove() === 'w' ? 'Trait aux Blancs' : 'Trait aux Noirs';
+    const side = e.cp > 0 ? 'Blancs' : 'Noirs';
+    if (e.mate) return `${who} : les ${side} matent en ${Math.abs(e.mate)}.`;
+    const a = Math.abs(e.cp);
+    if (a < 50) return `${who} : position équilibrée.`;
+    return `${who} : ${a < 150 ? 'léger avantage aux' : a < 400 ? 'net avantage aux' : 'position gagnante pour les'} ${side}.`;
+  });
 
   private reviews = inject(ReviewService);
   private settings = inject(SettingsService);
@@ -596,7 +648,7 @@ export class ReviewComponent implements OnDestroy {
   baseLabel = computed(() => {
     const ex = this.explore();
     const m = ex && ex.basePly > 0 ? this.review()?.moves[ex.basePly - 1] : null;
-    if (!ex || !m) return 'la position de départ';
+    if (!ex || !m) return this.isPosition() ? "la position d'origine" : 'la position de départ';
     return `${Math.ceil(ex.basePly / 2)}${ex.basePly % 2 ? '.' : '...'} ${m.san}`;
   });
 
@@ -694,6 +746,8 @@ export class ReviewComponent implements OnDestroy {
   private pvText(fen: string, pv: string[], ply: number): string {
     const g = new Chess(fen);
     const out: string[] = [];
+    // Les demi-coups impairs sont ceux des Blancs : décalage quand la position de départ est aux Noirs.
+    if (this.review()?.fens[0].split(' ')[1] === 'b') ply++;
     for (const [k, u] of pv.slice(0, 6).entries()) {
       try {
         const mv = g.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] });
@@ -1443,7 +1497,8 @@ export class ReviewComponent implements OnDestroy {
         const marked = this.markBook(r);
         this.review.set(marked);
         const id = this.book.ready() ? this.book.identify(r.fens) : null;
-        this.stats.record(g, marked, this.username(), depth, id?.entry.family, id?.ply);
+        if (this.isPosition()) this.openPosition();
+        else this.stats.record(g, marked, this.username(), depth, id?.entry.family, id?.ply);
       }
     } catch (e) {
       if ((e as Error).name !== 'AbortError') this.error.set((e as Error).message || "L'analyse a échoué.");
@@ -1453,6 +1508,12 @@ export class ReviewComponent implements OnDestroy {
         this.refining.set(null);
       }
     }
+  }
+
+  /** Position seule : meilleur coup et trois meilleures lignes affichés d'office, sauf si l'utilisateur explore déjà. */
+  private openPosition(): void {
+    this.showBest.set(true);
+    if (!this.explore()) void this.deepAnalyze();
   }
 
   /** Coups joués dans la théorie (jusqu'à la dernière position nommée du livre) : classés « Théorique ». */

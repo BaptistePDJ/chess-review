@@ -1,3 +1,5 @@
+import type { SavedPosition } from './saved-positions.service';
+
 /**
  * Fusion de deux sauvegardes (synchronisation entre appareils sans serveur) : rien n'est perdu d'un côté ni de l'autre.
  * Les données de progression sont réunies ; les réglages de l'appareil restent ceux de l'appareil.
@@ -60,6 +62,10 @@ export function mergeEntry(key: string, local: string | null, incoming: string):
     // Même problème des deux côtés : on garde la révision la plus avancée.
     const later = (x: Problem, y: Problem) => ((y.box ?? 0) > (x.box ?? 0) || ((y.box ?? 0) === (x.box ?? 0) && (y.due ?? 0) > (x.due ?? 0)) ? y : x);
     return JSON.stringify(unionBy(a as Problem[], b as Problem[], (p) => p.id, later));
+  }
+  if (name === 'positions' && Array.isArray(a) && Array.isArray(b)) {
+    const all = unionBy(a as SavedPosition[], b as SavedPosition[], (p) => p.fen, (x) => x);
+    return JSON.stringify(all.sort((x, y) => y.date - x.date).slice(0, 200));
   }
   if (name === 'endgames' && isObj(a) && isObj(b)) {
     const out: Record<string, boolean> = { ...(a as Record<string, boolean>) };
