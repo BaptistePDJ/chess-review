@@ -8,12 +8,15 @@ import { EngineService } from './core/engine.service';
 import { StreakService } from './core/streak.service';
 import { LogoComponent } from './features/pixel/pixel-art';
 import { BoardThemeService, UiThemeService } from './core/board-theme.service';
+import { POSITION, positionGame } from './core/saved-positions.service';
 import { ChessComGame, outcomeFor } from './core/models';
 import { GameListComponent } from './features/game-list/game-list.component';
 import { OpeningsComponent } from './features/openings/openings.component';
 import { ProgressComponent } from './features/progress/progress.component';
 import { PgnImportComponent } from './features/pgn-import/pgn-import.component';
 import { ReviewComponent } from './features/review/review.component';
+import { PositionsComponent } from './features/scan/positions.component';
+import { ScanComponent, ScannedPosition } from './features/scan/scan.component';
 import { SettingsComponent } from './features/settings/settings.component';
 import { WhatsNewComponent } from './features/whats-new/whats-new.component';
 import { TrainingComponent } from './features/training/training.component';
@@ -23,7 +26,7 @@ type Tab = 'games' | 'training' | 'openings' | 'progress' | 'settings';
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [LogoComponent, GameListComponent, OpeningsComponent, PgnImportComponent, ProgressComponent, ReviewComponent, SettingsComponent, TrainingComponent, WhatsNewComponent],
+  imports: [LogoComponent, GameListComponent, OpeningsComponent, PgnImportComponent, PositionsComponent, ProgressComponent, ReviewComponent, ScanComponent, SettingsComponent, TrainingComponent, WhatsNewComponent],
   template: `
     @if (pull() > 0) {
       <div class="ptr" [style.height.px]="pull()" aria-hidden="true">
@@ -31,7 +34,7 @@ type Tab = 'games' | 'training' | 'openings' | 'progress' | 'settings';
         {{ pull() >= pullThreshold ? 'Relâche pour actualiser' : 'Tire pour actualiser' }}
       </div>
     }
-    <main [class.reviewing]="!!selected()">
+    <main [class.reviewing]="!!selected() || scanning()">
       <header class="top">
         <div class="brand">
           <h1><app-logo class="logo" />Bilan de partie</h1>
@@ -76,7 +79,7 @@ type Tab = 'games' | 'training' | 'openings' | 'progress' | 'settings';
       </nav>
 
       <div [hidden]="tab() !== 'games'" class="pane">
-        <div [hidden]="!!selected()" class="pane">
+        <div [hidden]="!!selected() || scanning()" class="pane">
           @if (username()) { <app-whats-new /> }
           @if (games().length) {
             <section class="goal" aria-labelledby="goal-title">
@@ -96,6 +99,7 @@ type Tab = 'games' | 'training' | 'openings' | 'progress' | 'settings';
               </div>
             </section>
           }
+          <app-positions (scan)="openScan()" (open)="openPosition($event)" />
           <app-pgn-import [username]="username()" (pick)="openImported($event)" />
           @if (games().length) {
             @if (loading()) { <p class="sync" role="status">Actualisation des parties…</p> }
@@ -117,6 +121,13 @@ type Tab = 'games' | 'training' | 'openings' | 'progress' | 'settings';
             </div>
           }
         </div>
+        @if (scanning()) {
+          @defer {
+            <app-scan [initial]="scanInitial()" (analyzed)="openPosition($event)" (closed)="back()" />
+          } @loading (minimum 0ms) {
+            <div class="skeleton" aria-hidden="true"><span style="height: 18rem"></span></div>
+          }
+        } @else {
         @if (selected(); as g) {
           <div class="reviewbar">
             <button class="back" (click)="back()">← Parties</button>
@@ -133,10 +144,11 @@ type Tab = 'games' | 'training' | 'openings' | 'progress' | 'settings';
               <p class="h2h">Contre {{ h.name }} : <span class="w">{{ h.win }} V</span> · {{ h.draw }} N · <span class="l">{{ h.loss }} D</span>
                 <small>sur tes {{ h.total }} parties chargées</small></p>
             }
-            <app-review [game]="g" [username]="reviewUser()" (studyOpening)="studyOpening($event)" />
+            <app-review [game]="g" [username]="reviewUser()" (studyOpening)="studyOpening($event)" (editPosition)="openScan($event)" />
           } @loading (minimum 0ms) {
             <div class="skeleton" aria-hidden="true"><span style="height: 18rem"></span></div>
           }
+        }
         }
       </div>
 
@@ -393,6 +405,33 @@ export class AppComponent {
     this.show(e.game);
   }
 
+  // ---------- positions scannées ----------
+  scanning = signal(false);
+  scanInitial = signal<ScannedPosition | null>(null);
+
+  /** Ouvre le scan (ou la correction d'une position). Le bouton « retour » revient à l'écran d'avant. */
+  openScan(initial: ScannedPosition | null = null): void {
+    this.prefetch.cancel();
+    if (!this.selected()) this.listScroll = window.scrollY;
+    history.pushState({ scan: true }, '');
+    this.scanInitial.set(initial);
+    this.scanning.set(true);
+    window.scrollTo({ top: 0 });
+  }
+
+  openPosition(p: ScannedPosition): void {
+    this.reviewUser.set(p.bottom === 'w' ? 'blancs' : 'noirs');
+    // Correction d'une position déjà ouverte : on revient à son bilan au lieu d'empiler un second écran.
+    if (this.scanning() && this.selected()) {
+      this.skipPop = true;
+      history.back();
+    } else if (this.scanning()) history.replaceState({ review: true }, '');
+    else this.show(positionGame(p.fen));
+    this.scanning.set(false);
+    this.selected.set(positionGame(p.fen));
+    window.scrollTo({ top: 0 });
+  }
+
   /** Parties voisines dans la liste chargée (pour passer de l'une à l'autre sans revenir à la liste). */
   neighbours = computed(() => {
     const g = this.selected();
@@ -417,8 +456,10 @@ export class AppComponent {
 
   show(game: ChessComGame): void {
     this.prefetch.cancel();
-    this.lastGame.set(game.url);
-    try { localStorage.setItem('chess-review:last-game', game.url); } catch { /* ignoré */ }
+    if (game.time_class !== POSITION) {
+      this.lastGame.set(game.url);
+      try { localStorage.setItem('chess-review:last-game', game.url); } catch { /* ignoré */ }
+    }
     if (!this.selected()) this.listScroll = window.scrollY;
     // Entrée d'historique : le bouton « retour » d'Android (ou du navigateur) ramène à la liste au lieu de quitter l'appli.
     // Venant d'un autre onglet (ex. Progrès), l'entrée de l'onglet devient celle du bilan.
@@ -429,7 +470,8 @@ export class AppComponent {
   }
 
   back(): void {
-    if (history.state?.review) history.back();
+    if (history.state?.review || history.state?.scan) history.back();
+    else if (this.scanning()) this.closeScan();
     else this.closeReview();
   }
 
@@ -444,7 +486,14 @@ export class AppComponent {
       this.setTab('games');
       return;
     }
-    this.closeReview();
+    if (this.scanning()) this.closeScan();
+    else this.closeReview();
+  }
+
+  /** Quitte le scan : retour au bilan d'où l'on venait, sinon à la liste. */
+  private closeScan(): void {
+    this.scanning.set(false);
+    if (!this.selected()) setTimeout(() => window.scrollTo({ top: this.listScroll }));
   }
 
   closeReview(): void {
@@ -571,7 +620,7 @@ export class AppComponent {
 
   @HostListener('document:touchstart', ['$event'])
   onTouchStart(e: TouchEvent): void {
-    const ok = this.tab() === 'games' && !this.selected() && !!this.username() && !this.loading()
+    const ok = this.tab() === 'games' && !this.selected() && !this.scanning() && !!this.username() && !this.loading()
       && window.scrollY <= 0 && e.touches.length === 1;
     this.pullStart = ok ? e.touches[0].clientY : null;
   }
