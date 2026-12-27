@@ -7,7 +7,7 @@ export const DEPTH_CHOICES: { value: number; label: string }[] = [
   { value: 12, label: 'Rapide (12)' },
   { value: 14, label: 'Équilibrée (14)' },
   { value: 16, label: 'Précise (16)' },
-  { value: 18, label: 'Très précise (18) — proche de chess.com' },
+  { value: 18, label: 'Très précise (18)' },
   { value: 20, label: 'Maximale (20) — lent' },
 ];
 

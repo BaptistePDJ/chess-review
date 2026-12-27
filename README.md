@@ -9,7 +9,7 @@ npm install      # copie aussi Stockfish dans src/assets/stockfish (postinstall)
 npm start        # http://localhost:4200
 ```
 
-Si le postinstall ne trouve pas le build Stockfish, copie à la main un `*-single*.js` + son `.wasm`
+Si le postinstall ne trouve pas le build Stockfish, copie à la main un `*-lite-single*.js` + son `.wasm`
 dans `src/assets/stockfish/` et crée `engine.json` : `{ "js": "nom-du-fichier.js" }`.
 
 ## Tests
@@ -185,8 +185,11 @@ Constats après comparaison avec chess.com :
 - **Moteur et profondeur** : chess.com analyse côté serveur avec Stockfish 18 et son réseau NNUE complet (source : support chess.com),
   à une profondeur d'environ 18 à 26 selon le réglage (valeurs de la communauté, non officielles). Notre ancienne analyse
   (Stockfish 16, profondeur 12) donnait des évaluations plus bruitées : d'où des écarts sur la barre d'évaluation.
-  Désormais : Stockfish 19 avec NNUE complet (≈ 95 Mo, `STOCKFISH_BUILD=lite npm install` pour la version légère sans NNUE) et profondeur par défaut 16
-  (≈ 0,4 s par position à la profondeur 14, ≈ 2 s à la 18, mesures Node sur un cœur ; l'info-bulle de l'évaluation affiche la profondeur atteinte)
+  Désormais : Stockfish 19 « lite » uniquement (≈ 2 Mo, petit réseau de neurones) et profondeur par défaut 16. Le build complet (≈ 95 Mo)
+  a été retiré pour alléger l'appli : il est plus fort, donc un écart un peu plus grand avec chess.com est normal. Comparaison sur
+  28 positions à la profondeur 16 : même meilleur coup 18 fois, écart médian de 1,7 point de probabilité de gain (20,6 au plus),
+  0,28 s par position contre 0,48 s (Node, un cœur). L'info-bulle de l'évaluation affiche la profondeur atteinte.
+  Les parties déjà analysées avec le build complet gardent leurs évaluations (vider le cache dans Réglages pour les refaire)
 - **Précision** : on utilisait une moyenne simple des coups, qui noie les gaffes (une gaffe sur 30 coups ne retirait que ~2 points).
   On applique maintenant l'algorithme documenté de Lichess : moyenne de (moyenne pondérée par la volatilité) et (moyenne harmonique), + bonus d'incertitude de 1 point.
   Chess.com utilise CAPS2, dont la formule n'est pas publique : l'écart ne disparaîtra pas totalement
@@ -200,7 +203,7 @@ Constats après comparaison avec chess.com :
 ## Performance de l'analyse
 
 - Pool de moteurs Stockfish en parallèle (Web Workers) : les positions d'une partie sont indépendantes, donc ~×3 sur un
-  processeur 4 cœurs. Réglable dans « Moteurs en parallèle » (défaut : cœurs − 1, max 4). Chaque moteur occupe de la mémoire (build WASM + NNUE)
+  processeur 4 cœurs. Réglable dans « Moteurs en parallèle » (défaut : cœurs − 1, max 4). Chaque moteur occupe de la mémoire (build WASM + réseau)
 - Analyse en MultiPV 1 (≈ 2× plus rapide que MultiPV 2) ; la meilleure alternative (`secondCp`, pour les « grands coups ») n'est cherchée
   (`go searchmoves`, profondeur − 2) que là où le joueur a joué le coup du moteur
 - La partie est découpée en tronçons (deux par moteur), chacun parcouru à rebours sur le même moteur : la table de hachage remplie

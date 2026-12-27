@@ -44,7 +44,7 @@ function defaultWorkers(): number {
 }
 
 /**
- * Pilote un petit pool de Stockfish (WASM) dans des Web Workers, via le protocole UCI.
+ * Pilote un petit pool de Stockfish lite (WASM) dans des Web Workers, via le protocole UCI.
  * Les positions sont indépendantes : on les évalue en parallèle, chacune dans un moteur libre.
  * Les évaluations sont normalisées du point de vue des Blancs.
  * MultiPV 2 par défaut : la 2e meilleure ligne sert à repérer les coups uniques.
