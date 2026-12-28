@@ -116,17 +116,21 @@ d'un coup, avec leur voisinage. Les scripts d'entraînement sont dans `scripts/s
 
 | Cas | Images | Échiquier trouvé | Cases justes | Positions lues sans aucune faute |
 | --- | --- | --- | --- | --- |
-| Écran, dessins de chess.com (appris, sur d'autres images) | 60 | 55 | 99,97 % | 57 |
-| Écran, dessins de pièces inconnus | 50 | 47 | 99,5 % | 47 |
-| Livre, dessins de pièces inconnus | 50 | 47 | 99,8 % | 45 |
-| Vrai échiquier, pièces jamais vues (photos) | 31 | 31 | 95,5 % | 6 (en général 3 cases à corriger) |
-| Rendus 3D, pièces jamais vues | 50 | 48 | 94,5 % | 16 (en général 2 cases à corriger) |
+| Écran, dessins de chess.com (appris, sur d'autres images) | 60 | 56 | 99,97 % | 57 |
+| Écran, dessins de pièces inconnus | 50 | 47 | 99,3 % | 46 |
+| Livre, dessins de pièces inconnus | 50 | 47 | 99,7 % | 43 |
+| Vrai échiquier, pièces jamais vues (photos) | 31 | 31 | 96,1 % | 5 (en général 2 cases à corriger) |
+| Vrai échiquier de l'utilisateur, positions gardées pour le test (téléphone, une table et un sol) | 9 | 9 | 95,8 % | 0 (de 1 à 6 cases à corriger) |
+| Rendus 3D, pièces jamais vues | 50 | 47 | 94,9 % | 19 (en général 3 cases à corriger) |
 
 - Écrans et livres sont des images fabriquées (perspective, flou, moiré, ombres), pas de vraies photos : à confirmer à l'usage.
   Les échiquiers mal cadrés sont surtout ceux qui sortent de l'image.
 - Les 31 photos montrent un seul jeu (Staunton en plastique, tapis vert), sous un seul angle. Un jeu fantaisie, ou une prise de vue
   rasante qui cache des pièces, se lira nettement moins bien.
-- Sur un vrai échiquier, environ 7 fautes sur 10 sont entourées en orange : relire toute la position reste nécessaire.
+- L'échiquier de l'utilisateur : 38 photos de 8 positions, prises au téléphone. Six positions ont servi à l'entraînement, deux jamais
+  (24 cases fausses sur 576, contre 33 avant ce réentraînement ; 23 des 24 sont entourées en orange). Ses pages de livre sont lues
+  sans faute (8 sur 8, dont 2 jamais vues). Les photos ne sont pas dans le dépôt.
+- Sur un vrai échiquier inconnu, environ 7 fautes sur 10 sont entourées en orange : relire toute la position reste nécessaire.
 
 Données d'entraînement : [Chessboard renders](https://huggingface.co/datasets/PeterAM4/chessboard-renders) (Peter A. Massih, CC BY 4.0) ;
 [photos annotées](https://huggingface.co/datasets/dopaul/chess-pieces-merged) et [contours](https://huggingface.co/datasets/dopaul/chess-board-segmentation)

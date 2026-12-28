@@ -17,17 +17,19 @@ fl = [(i, j) for i, x in enumerate(X) for j in range(len(x))]
 kind = np.concatenate(K)
 r3 = np.where(kind == 0)[0]
 r2 = np.where(kind == 1)[0]
-FT = len(sys.argv) > 3  # deuxième passe : repart de board.pt, avec les photos réelles de real_b.py
-if FT:
-    from real_c import garde
+FT = len(sys.argv) > 3
+PE = FT and sys.argv[3] == "perso"
+PZ = np.load("perso.npz") if PE else None
+PB, PG, PDB, PDG = (PZ["B"], PZ["G"], PZ["DB"], PZ["DG"]) if PE else (None,) * 4
+from real_c import garde
 
-    R = np.load("real_b.npz")
-    RB, RG = R["B"], R["G"]
-    tr = np.array([i for i, n in enumerate(R["N"]) if not garde(n)])
-    te = np.array([i for i, n in enumerate(R["N"]) if garde(n)])
+R = np.load("real_b.npz")
+RB, RG = R["B"], R["G"]
+tr = np.array([i for i, n in enumerate(R["N"]) if not garde(n)])
+te = np.array([i for i, n in enumerate(R["N"]) if garde(n)])
 cc = [(i, j) for i, x in enumerate(X) if "s2d_c" in str(x.filename) for j in range(len(x))]
 print("chess.com", len(cc))
-print(len(r3), len(r2), flush=True)
+print(len(r3), len(r2), len(tr), flush=True)
 
 
 def motif(im, g, rng):  # logo ou inscription imprimés sur une case vide : ce n'est pas une pièce
@@ -38,6 +40,7 @@ def motif(im, g, rng):  # logo ou inscription imprimés sur une case vide : ce n
         for v in ([20, 80, 60], [30, 30, 30], [240, 240, 230], [150, 30, 30], [40, 60, 140])[rng.integers(5)]
     )
     for r, c in e[rng.permutation(len(e))[: int(rng.integers(1, 3))]]:
+        o = np.full((96, 96, 3), 255, np.uint8)
         a = np.zeros((96, 96), np.uint8)
         k = rng.random()
         if k < 0.4:
@@ -71,12 +74,38 @@ def motif(im, g, rng):  # logo ou inscription imprimés sur une case vide : ce n
     return im
 
 
+def melange(
+    im, g, im2, g2, rng
+):  # colonnes prises dans deux photos du même tapis : de nouvelles positions, pour ne pas apprendre les parties par cœur
+    im = im.copy()
+    g = g.copy()
+    c = np.sort(rng.choice(np.arange(1, 8), int(rng.integers(1, 4)), replace=False))
+    b = [0, *c, 8]
+    for k in range(int(rng.integers(2)), len(b) - 1, 2):
+        x0 = 0 if b[k] == 0 else 32 + 32 * b[k]
+        x1 = 320 if b[k + 1] == 8 else 32 + 32 * b[k + 1]
+        im[:, x0:x1] = im2[:, x0:x1]
+        g[:, b[k] : b[k + 1]] = g2[:, b[k] : b[k + 1]]
+    return im, g
+
+
 def mk(rng):
     u = rng.random()
     f = u >= 0.62
-    if FT and u < 0.14:
+    if PE and u < 0.36:
+        f = u < 0.04
+        X_, Y_ = (PDB, PDG) if f else (PB, PG)
+    if PE and u < 0.27:
+        i = rng.integers(len(X_))
+        im, g = X_[i], Y_[i]
+        if rng.random() < 0.75:
+            i = rng.integers(len(X_))
+            im, g = melange(im, g, X_[i], Y_[i], rng)
+    elif u < 0.36 if PE else u < 0.14:
         i = tr[rng.integers(len(tr))]
         im, g = RB[i][rng.integers(4)], RG[i]
+        j = tr[rng.integers(len(tr))]
+        im, g = melange(im, g, RB[j][rng.integers(4)], RG[j], rng) if PE and rng.random() < 0.6 else (im, g)
     elif u > 0.89:
         a, b = cc[rng.integers(len(cc))]
         im, g = X[a][b], Y[a][b]
@@ -101,13 +130,13 @@ def mk(rng):
 
 m = BoardNet(not FT)
 if FT:
-    m.load_state_dict(torch.load("board.pt"))
+    m.load_state_dict(torch.load("board2.pt" if PE else "board.pt"))
 m = m.to(memory_format=torch.channels_last)
 import copy
 
 ema = copy.deepcopy(m).eval()
 o = torch.optim.AdamW(m.parameters(), 1e-3, weight_decay=0.03, fused=True)
-sc = torch.optim.lr_scheduler.OneCycleLR(o, 8e-4 if FT else 2e-3, STEPS, pct_start=0.1)
+sc = torch.optim.lr_scheduler.OneCycleLR(o, (6e-4 if PE else 8e-4) if FT else 2e-3, STEPS, pct_start=0.1)
 w = torch.ones(13)
 w[0] = 0.4
 
@@ -116,7 +145,7 @@ def ev(m):
     m.eval()
     out = []
     with torch.no_grad():
-        for n in ("t_test_iid", "t_test_unseen_pieces", "h2d_900", "h_cc") + (("real",) if FT else ()):
+        for n in ("t_test_iid", "t_test_unseen_pieces", "h2d_900", "h_cc", "real"):
             if n == "real":
                 x, g = RB[te][:, 0], RG[te]
             else:
@@ -159,7 +188,7 @@ for k, (x, g, f) in enumerate(loader(mk, STEPS, BS)):
                 a.copy_(b)
     if k % 50 == 0:
         print(k, round(L, 3), round((k + 1) * BS / (time.time() - t), 1), "img/s", flush=True)
-    if k % 400 == 399 or k == STEPS - 1:
+    if k % 300 == 299 or k == STEPS - 1:
         print(k, ev(ema), flush=True)
-        torch.save(ema.state_dict(), "board2.pt" if FT else "board.pt")
+        torch.save(ema.state_dict(), "board3.pt" if PE else "board2.pt" if FT else "board.pt")
 print("fin", flush=True)

@@ -23,7 +23,12 @@ Puis, dans l'ordre :
 2. `train_c.py 2200 4` (coins) et `train_b.py 2600 4` (pièces) : nombre d'étapes, nombre de cœurs. Résultat : `corner.pt`, `board.pt`.
 3. `real_b.py` : photos réelles et leurs pièces, étiquetées avec l'aide des deux réseaux (le jeu d'origine contient des erreurs).
 4. Reprises courtes : `train_c.py 400 4 ft` et `train_b.py 700 4 ft`. Résultat : `corner2.pt`, `board2.pt`, à renommer sans le 2.
-5. `export.py ../../src/assets/scan cb` : export ONNX, poids en demi-précision.
+5. Facultatif, pour un échiquier précis : `train_c.py 500 2 perso` et `train_b.py 900 3 perso` repartent des versions 2 et ajoutent
+   `perso.npz`, fabriqué à partir de photos personnelles (absentes du dépôt) : `L`, `Q` (photos réduites et coins), `B`, `G` (échiquiers
+   redressés et pièces), `DB`, `DG` (diagrammes de livre). Résultat : `corner3.pt`, `board3.pt`. Garder des positions entières pour le test,
+   pas des photos isolées. Les réseaux livrés sont la moyenne des poids avant et après cette reprise (deux reprises pour les pièces) :
+   elle garde presque tout le gain sur l'échiquier personnel sans perdre sur les écrans et les livres.
+6. `export.py ../../src/assets/scan cb` : export ONNX, poids en demi-précision.
 
 `common.py` et `net.py` fixent la géométrie et l'entrée des réseaux : `src/app/core/scan/geometry.ts` doit rester d'accord avec eux.
 Une photo sur cinq (`real_c.garde`), trois jeux de dessins (`gen2d.HOLD`) et une image chess.com sur quatre ne servent jamais à l'entraînement.
