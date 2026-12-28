@@ -4,4 +4,5 @@
     <string name="title_activity_main">Bilan de partie</string>
     <string name="package_name">fr.bilandepartie.app</string>
     <string name="custom_url_scheme">fr.bilandepartie.app</string>
+    <string name="share_scan">Scanner l\'échiquier</string>
 </resources>

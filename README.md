@@ -124,6 +124,9 @@ que pour une partie en ligne (`core/otb-games.service.ts`, `features/otb/`).
 « Scanner un échiquier » : photo (vrai échiquier, livre, écran) ou image de la galerie → position → analyse. On peut
 aussi placer les pièces à la main.
 
+Sur Android, « Partager » une image ou une capture d'écran depuis une autre appli, puis « Scanner l'échiquier », ouvre
+directement le scan sur cette image (`ShareTargetPlugin.java` côté natif, `core/share-target.service.ts` côté web).
+
 1. **Cadre** : l'appli cherche les quatre coins. Si elle n'est pas sûre d'elle, elle montre le cadre à ajuster (loupe sous le doigt).
 2. **Vérification** : les cases lues sans certitude sont entourées en orange ; « 👁 Photo » montre l'échiquier photographié
    à la même place ; toucher une case puis une pièce la corrige. « ⇅ Côtés » et « ⟳ 90° » corrigent le sens.

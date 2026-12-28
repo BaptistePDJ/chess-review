@@ -1,8 +1,9 @@
-import { Component, ElementRef, HostListener, NO_ERRORS_SCHEMA, OnDestroy, OnInit, computed, inject, input, output, signal, viewChild } from '@angular/core';
+import { Component, ElementRef, HostListener, NO_ERRORS_SCHEMA, OnDestroy, OnInit, computed, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
 import { Side } from '../../core/models';
 import { Pixels, Point, Quad, orderCorners, validQuad, warpBoard } from '../../core/scan/geometry';
 import { PIECES, buildFen, castlingRights, gridOf, problemWith, rotate } from '../../core/scan/position';
 import { Photo, ScanService } from '../../core/scan/scan.service';
+import { SharedImage } from '../../core/share-target.service';
 import { PositionGridComponent, pieceClass, pieceLabel } from './position-grid.component';
 
 const START = gridOf('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR');
@@ -177,6 +178,8 @@ export interface ScannedPosition { fen: string; bottom: Side }
 export class ScanComponent implements OnInit, OnDestroy {
   /** Position à reprendre (« Modifier la position »). */
   initial = input<ScannedPosition | null>(null);
+  /** Image reçue d'une autre appli : lue aussitôt, à la place de ce qui est affiché. */
+  shared = input<SharedImage | null>(null);
   analyzed = output<ScannedPosition>();
   /** Jouer la position contre Stockfish. */
   practiced = output<ScannedPosition>();
@@ -217,6 +220,13 @@ export class ScanComponent implements OnInit, OnDestroy {
   lostCastling = signal<ReadonlySet<string>>(new Set());
   private job = 0;
 
+  constructor() {
+    effect(() => {
+      const s = this.shared();
+      if (s) untracked(() => void this.load(s.blob));
+    });
+  }
+
   ngOnInit(): void {
     const p = this.initial();
     if (p) {
@@ -233,11 +243,14 @@ export class ScanComponent implements OnInit, OnDestroy {
     this.job++;
   }
 
-  async onFile(e: Event): Promise<void> {
+  onFile(e: Event): void {
     const el = e.target as HTMLInputElement;
     const file = el.files?.[0];
     el.value = ''; // la même image peut être choisie deux fois
-    if (!file) return;
+    if (file) void this.load(file);
+  }
+
+  private async load(file: Blob | null): Promise<void> {
     const job = ++this.job;
     this.error.set('');
     this.photo.set(null);
@@ -245,6 +258,7 @@ export class ScanComponent implements OnInit, OnDestroy {
     this.step.set('reading');
     let photo: Photo;
     try {
+      if (!file) throw new Error('Image partagée illisible.');
       photo = await this.scan.open(file);
     } catch {
       if (job !== this.job) return;

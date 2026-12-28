@@ -18,6 +18,7 @@ const VERSION = '2026-12-28';
           <li><b>Nouveau</b> : <b>saisis une partie</b> jouée sur un vrai échiquier, coup par coup, pour l'analyser comme une partie en ligne</li>
           <li><b>Nouveau</b> : <b>prépare un adversaire</b> : entre son pseudo pour voir ses ouvertures, ses points faibles et quoi jouer contre lui</li>
           <li><b>Nouveau</b> : <b>joue contre Stockfish</b>, au niveau de ton choix, depuis une position scannée ou une de tes erreurs</li>
+          <li><b>Nouveau</b> : <b>partage une capture d'écran</b> d'échiquier vers l'appli : le scan s'ouvre dessus</li>
           <li><b>Récent</b> : <b>scanne un échiquier</b> (vrai, livre ou écran) pour analyser et garder la position</li>
           <li><b>Aussi</b> : parties <b>Lichess</b>, <b>finales</b> de tes parties contre Stockfish, <b>plans</b> après l'ouverture, bilan <b>à voix haute</b>, notification « bilan prêt », synchro entre appareils</li>
           <li><b>Analyse 2× plus rapide</b>, aperçu en 2 secondes, et tes dernières parties déjà analysées à l'ouverture</li>
