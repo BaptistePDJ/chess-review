@@ -351,10 +351,10 @@ export class OpeningsComponent implements OnDestroy {
 
   private stats = inject(StatsService);
 
-  /** Familles jouées dans les parties analysées (du dernier pseudo utilisé), les moins bien réussies d'abord. */
+  /** Familles jouées dans les parties analysées du pseudo chargé (à défaut, du dernier analysé), les plus jouées d'abord. */
   mine = computed(() => {
     const all = this.stats.all();
-    const user = all[all.length - 1]?.user;
+    const user = this.username() || all[all.length - 1]?.user;
     if (!user) return [];
     const fams = new Map(this.book.families().map((f) => [f.name, f]));
     const groups = new Map<string, { family: Family; color: Side; n: number; pts: number }>();

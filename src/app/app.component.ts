@@ -17,6 +17,7 @@ import { PgnImportComponent } from './features/pgn-import/pgn-import.component';
 import { ReviewComponent } from './features/review/review.component';
 import { PositionsComponent } from './features/scan/positions.component';
 import { ScanComponent, ScannedPosition } from './features/scan/scan.component';
+import { ScoutComponent } from './features/scout/scout.component';
 import { SettingsComponent } from './features/settings/settings.component';
 import { WhatsNewComponent } from './features/whats-new/whats-new.component';
 import { TrainingComponent } from './features/training/training.component';
@@ -26,7 +27,7 @@ type Tab = 'games' | 'training' | 'openings' | 'progress' | 'settings';
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [LogoComponent, GameListComponent, OpeningsComponent, PgnImportComponent, PositionsComponent, ProgressComponent, ReviewComponent, ScanComponent, SettingsComponent, TrainingComponent, WhatsNewComponent],
+  imports: [LogoComponent, GameListComponent, OpeningsComponent, PgnImportComponent, PositionsComponent, ProgressComponent, ReviewComponent, ScanComponent, ScoutComponent, SettingsComponent, TrainingComponent, WhatsNewComponent],
   template: `
     @if (pull() > 0) {
       <div class="ptr" [style.height.px]="pull()" aria-hidden="true">
@@ -34,7 +35,7 @@ type Tab = 'games' | 'training' | 'openings' | 'progress' | 'settings';
         {{ pull() >= pullThreshold ? 'Relâche pour actualiser' : 'Tire pour actualiser' }}
       </div>
     }
-    <main [class.reviewing]="!!selected() || scanning()">
+    <main [class.reviewing]="!!selected() || scanning() || scouting()">
       <header class="top">
         <div class="brand">
           <h1><app-logo class="logo" />Bilan de partie</h1>
@@ -79,7 +80,7 @@ type Tab = 'games' | 'training' | 'openings' | 'progress' | 'settings';
       </nav>
 
       <div [hidden]="tab() !== 'games'" class="pane">
-        <div [hidden]="!!selected() || scanning()" class="pane">
+        <div [hidden]="!!selected() || scanning() || scouting()" class="pane">
           @if (username()) { <app-whats-new /> }
           @if (games().length) {
             <section class="goal" aria-labelledby="goal-title">
@@ -100,6 +101,10 @@ type Tab = 'games' | 'training' | 'openings' | 'progress' | 'settings';
             </section>
           }
           <app-positions (scan)="openScan()" (open)="openPosition($event)" />
+          <button class="scout" (click)="openScout()">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21M8 12.5c.6-1.4 1.5-2 2.5-2s1.9.6 2.5 2"/><circle cx="10.5" cy="8" r="1.2"/></svg>
+            <span><b>Préparer un adversaire</b><small>Ses ouvertures et ses points faibles</small></span>
+          </button>
           <app-pgn-import [username]="username()" (pick)="openImported($event)" />
           @if (games().length) {
             @if (loading()) { <p class="sync" role="status">Actualisation des parties…</p> }
@@ -121,6 +126,16 @@ type Tab = 'games' | 'training' | 'openings' | 'progress' | 'settings';
             </div>
           }
         </div>
+        @if (scouting()) {
+          <div [hidden]="!!selected() || scanning()" class="pane">
+            @defer {
+              <app-scout [username]="username()" [games]="games()" [initial]="scoutInitial()"
+                         (open)="openScouted($event)" (study)="studyOpening($event)" (closed)="back()" />
+            } @loading (minimum 0ms) {
+              <div class="skeleton" aria-hidden="true"><span style="height: 12rem"></span></div>
+            }
+          </div>
+        }
         @if (scanning()) {
           @defer {
             <app-scan [initial]="scanInitial()" (analyzed)="openPosition($event)" (closed)="back()" />
@@ -130,7 +145,7 @@ type Tab = 'games' | 'training' | 'openings' | 'progress' | 'settings';
         } @else {
         @if (selected(); as g) {
           <div class="reviewbar">
-            <button class="back" (click)="back()">← Parties</button>
+            <button class="back" (click)="back()">← {{ scouting() ? 'Adversaire' : 'Parties' }}</button>
             @if (neighbours(); as n) {
               <span class="nav">
                 <button (click)="show(n.newer!)" [disabled]="!n.newer" title="Partie plus récente" aria-label="Partie plus récente">‹ <span class="l">Plus </span>récente</button>
@@ -140,9 +155,14 @@ type Tab = 'games' | 'training' | 'openings' | 'progress' | 'settings';
           </div>
           <!-- Écran de bilan (échiquier, moteur…) chargé à part : la liste s'affiche plus vite au lancement. -->
           @defer (prefetch on idle) {
-            @if (headToHead(); as h) {
-              <p class="h2h">Contre {{ h.name }} : <span class="w">{{ h.win }} V</span> · {{ h.draw }} N · <span class="l">{{ h.loss }} D</span>
-                <small>sur tes {{ h.total }} parties chargées</small></p>
+            <!-- Une seule ligne : l'échiquier reste haut dans l'écran. -->
+            @if (headToHead() || opponentToScout()) {
+              <p class="h2h">
+                @if (headToHead(); as h) {
+                  Contre {{ h.name }} : <span class="w">{{ h.win }} V</span> · {{ h.draw }} N · <span class="l">{{ h.loss }} D</span>
+                }
+                @if (opponentToScout(); as o) { <button class="link" (click)="openScout(o)">Préparer la revanche</button> }
+              </p>
             }
             <app-review [game]="g" [username]="reviewUser()" (studyOpening)="studyOpening($event)" (editPosition)="openScan($event)" />
           } @loading (minimum 0ms) {
@@ -220,6 +240,9 @@ type Tab = 'games' | 'training' | 'openings' | 'progress' | 'settings';
     .resume button { flex: 1 1 12rem; text-align: center; }
     .resume .cta { background: #fff; color: #2a1d7a; font-weight: 800; box-shadow: 0 4px 0 #c9beff; min-height: 3rem; }
     .resume .soft { background: rgba(14, 11, 32, .28); color: var(--on-pop); box-shadow: none; font-weight: 500; }
+    .scout { display: flex; align-items: center; gap: .9rem; text-align: left; padding: .8rem 1rem; border-radius: var(--radius); background: var(--panel); box-shadow: 0 4px 0 var(--depth); }
+    .scout svg { width: 2.2rem; height: 2.2rem; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; color: var(--accent-ink); }
+    .scout span { display: grid; gap: .1rem; min-width: 0; } .scout b { font-weight: 700; } .scout small { color: var(--muted); font-weight: 400; }
     .hero { background: var(--panel); border-radius: 24px; box-shadow: 0 5px 0 var(--depth);
             padding: 1.2rem; display: grid; gap: .7rem; }
     .hero h2 { margin: 0; font-size: 1.5rem; }
@@ -256,7 +279,7 @@ type Tab = 'games' | 'training' | 'openings' | 'progress' | 'settings';
     .muted { color: var(--muted); } .error { color: var(--blunder); }
     .offline { color: var(--inaccuracy); font-size: .9rem; }
     .link { background: none; box-shadow: none; border: none; padding: 0 .2rem; min-height: 0; color: var(--accent-ink); text-decoration: underline; cursor: pointer; font: inherit; }
-    .h2h { margin: 0 0 .5rem; font-size: .85rem; color: var(--muted); } .h2h .w { color: var(--win-ink); } .h2h .l { color: var(--loss-ink); } .h2h small { margin-left: .3rem; }
+    .h2h { margin: 0 0 .5rem; font-size: .85rem; color: var(--muted); } .h2h .w { color: var(--win-ink); } .h2h .l { color: var(--loss-ink); } .h2h .link { margin-left: .3rem; padding-block: .3rem; }
     .badge-n { display: inline-block; margin-left: .1rem; min-width: 1.2rem; padding: 0 .3rem; border-radius: 999px; background: var(--accent); color: var(--on-accent);
                font-size: .72rem; line-height: 1.2rem; font-weight: 800; }
     .sync { margin: 0; font-size: .82rem; color: var(--muted); }
@@ -432,6 +455,44 @@ export class AppComponent {
     window.scrollTo({ top: 0 });
   }
 
+  // ---------- préparation d'un adversaire ----------
+  scouting = signal(false);
+  scoutInitial = signal('');
+  private homeScroll = 0;
+
+  /** Ouvre la préparation, vide ou sur un adversaire précis (depuis le bilan d'une partie contre lui). */
+  openScout(name = ''): void {
+    this.prefetch.cancel();
+    this.homeScroll = this.selected() ? this.listScroll : window.scrollY;
+    // Depuis un bilan : la préparation prend sa place, « retour » ramène à la liste.
+    if (this.selected()) history.replaceState({ scout: true }, '');
+    else history.pushState({ scout: true }, '');
+    this.selected.set(null);
+    this.scoutInitial.set(name);
+    this.scouting.set(true);
+    window.scrollTo({ top: 0 });
+  }
+
+  /** Partie de l'adversaire étudié : vue de ton côté si tu y jouais, sinon du sien. */
+  openScouted(e: { game: ChessComGame; viewer: string }): void {
+    const me = this.username();
+    const mine = !!me && [e.game.white, e.game.black].some((p) => p.username.toLowerCase() === me);
+    this.reviewUser.set(mine ? me : e.viewer);
+    this.show(e.game);
+  }
+
+  private closeScout(): void {
+    this.scouting.set(false);
+    setTimeout(() => window.scrollTo({ top: this.homeScroll }));
+  }
+
+  /** Adversaire de la partie en ligne ouverte (pas pour un PGN importé, ni depuis la préparation elle-même). */
+  opponentToScout = computed(() => {
+    const g = this.selected();
+    if (!g || this.scouting() || this.reviewUser() !== this.username()) return '';
+    return this.games().some((x) => x.url === g.url) ? this.opponentOf(g) : '';
+  });
+
   /** Parties voisines dans la liste chargée (pour passer de l'une à l'autre sans revenir à la liste). */
   neighbours = computed(() => {
     const g = this.selected();
@@ -470,9 +531,10 @@ export class AppComponent {
   }
 
   back(): void {
-    if (history.state?.review || history.state?.scan) history.back();
+    if (history.state?.review || history.state?.scan || history.state?.scout) history.back();
     else if (this.scanning()) this.closeScan();
-    else this.closeReview();
+    else if (this.selected()) this.closeReview();
+    else this.closeScout();
   }
 
   @HostListener('window:popstate')
@@ -487,7 +549,8 @@ export class AppComponent {
       return;
     }
     if (this.scanning()) this.closeScan();
-    else this.closeReview();
+    else if (this.selected()) this.closeReview();
+    else if (this.scouting()) this.closeScout();
   }
 
   /** Quitte le scan : retour au bilan d'où l'on venait, sinon à la liste. */
@@ -572,6 +635,7 @@ export class AppComponent {
     this.error.set('');
     this.offline.set(false);
     this.selected.set(null);
+    this.scouting.set(false);
     // Les parties enregistrées s'affichent tout de suite ; la liste est rafraîchie en arrière-plan.
     const cached = this.chesscom.cachedGames(name);
     if (cached.length) {
@@ -620,7 +684,7 @@ export class AppComponent {
 
   @HostListener('document:touchstart', ['$event'])
   onTouchStart(e: TouchEvent): void {
-    const ok = this.tab() === 'games' && !this.selected() && !this.scanning() && !!this.username() && !this.loading()
+    const ok = this.tab() === 'games' && !this.selected() && !this.scanning() && !this.scouting() && !!this.username() && !this.loading()
       && window.scrollY <= 0 && e.touches.length === 1;
     this.pullStart = ok ? e.touches[0].clientY : null;
   }

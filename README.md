@@ -283,6 +283,18 @@ Cinq thèmes d'échiquier et sons de coups dans les réglages du bilan.
   Désactivable dans les Paramètres
 - Raccourcis en tête de liste : reprendre le dernier bilan ouvert, exercices ratés à revoir
 
+## Préparer un adversaire
+
+Accueil → « Préparer un adversaire » (ou « Préparer la revanche » dans le bilan d'une partie). Entre un pseudo chess.com ou
+Lichess (selon le site choisi) : ses parties publiques récentes sont lues (au moins 120 si possible, 12 mois et 300 parties au plus).
+
+- **Ton plan** : parmi les premiers coups que tu joues déjà, celui contre lequel il marque le moins, et sa réaction habituelle
+- **Ses points faibles** : ouvertures où il marque nettement moins que d'habitude (au moins 4 parties, écart ramené vers sa
+  moyenne quand il y a peu de parties), camp, défaites au temps, mats rapides, parties courtes ou longues, sorties de théorie
+- **Phase la plus faible** : à la demande, Stockfish analyse ses 10 dernières parties et compare sa précision à celle de ses
+  adversaires dans les mêmes parties
+- **Ses ouvertures** : explorateur coup par coup (13 premiers coups) avec ses fréquences, ses résultats et ses parties
+
 ## Pistes suivantes
 
 - Synchronisation automatique (nécessiterait un serveur ou un compte en ligne)
