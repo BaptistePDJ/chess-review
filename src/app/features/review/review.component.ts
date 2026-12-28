@@ -1090,7 +1090,7 @@ export class ReviewComponent implements OnDestroy {
       c.miss ? `${c.miss} coup${c.miss > 1 ? 's' : ''} manqué${c.miss > 1 ? 's' : ''}` : '',
       c.inaccuracy ? `${c.inaccuracy} imprécision${c.inaccuracy > 1 ? 's' : ''}` : ''].filter(Boolean).join(', ') || 'aucune faute';
     const lines = [
-      `♞ Bilan de ${name} contre ${opp} (${g.white.rating} / ${g.black.rating})`,
+      `♞ Bilan de ${name} contre ${opp}${g.white.rating || g.black.rating ? ` (${g.white.rating} / ${g.black.rating})` : ''}`,
       `Précision ${r.accuracy[side].toFixed(1)} % (≈ ${this.elo(side)} Elo estimé) · ${faults}`,
       ...this.story().map((l) => '• ' + l.text),
       g.url.startsWith('https://') ? g.url : '',
