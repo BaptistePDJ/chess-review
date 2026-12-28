@@ -8,10 +8,12 @@ import { EngineService } from './core/engine.service';
 import { StreakService } from './core/streak.service';
 import { LogoComponent } from './features/pixel/pixel-art';
 import { BoardThemeService, UiThemeService } from './core/board-theme.service';
+import { PRACTICE, PracticeSave, PracticeStart, loadPractice } from './core/practice';
 import { POSITION, positionGame } from './core/saved-positions.service';
 import { ChessComGame, outcomeFor } from './core/models';
 import { GameListComponent } from './features/game-list/game-list.component';
 import { OpeningsComponent } from './features/openings/openings.component';
+import { PracticeComponent } from './features/practice/practice.component';
 import { ProgressComponent } from './features/progress/progress.component';
 import { PgnImportComponent } from './features/pgn-import/pgn-import.component';
 import { ReviewComponent } from './features/review/review.component';
@@ -26,7 +28,7 @@ type Tab = 'games' | 'training' | 'openings' | 'progress' | 'settings';
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [LogoComponent, GameListComponent, OpeningsComponent, PgnImportComponent, PositionsComponent, ProgressComponent, ReviewComponent, ScanComponent, SettingsComponent, TrainingComponent, WhatsNewComponent],
+  imports: [LogoComponent, GameListComponent, OpeningsComponent, PgnImportComponent, PositionsComponent, PracticeComponent, ProgressComponent, ReviewComponent, ScanComponent, SettingsComponent, TrainingComponent, WhatsNewComponent],
   template: `
     @if (pull() > 0) {
       <div class="ptr" [style.height.px]="pull()" aria-hidden="true">
@@ -34,7 +36,7 @@ type Tab = 'games' | 'training' | 'openings' | 'progress' | 'settings';
         {{ pull() >= pullThreshold ? 'Relâche pour actualiser' : 'Tire pour actualiser' }}
       </div>
     }
-    <main [class.reviewing]="!!selected() || scanning()">
+    <main [class.reviewing]="!!selected() || scanning() || !!practice()">
       <header class="top">
         <div class="brand">
           <h1><app-logo class="logo" />Bilan de partie</h1>
@@ -65,7 +67,16 @@ type Tab = 'games' | 'training' | 'openings' | 'progress' | 'settings';
         <p class="offline">Hors ligne : affichage des parties enregistrées. <button class="link" (click)="refresh()">Réessayer</button></p>
       }
 
-      <nav class="tabs" aria-label="Sections">
+      @if (practice(); as p) {
+        @defer {
+          <app-practice [start]="p.start" [resume]="p.save" [player]="username()" (closed)="back()" (reviewed)="reviewPractice($event)" />
+        } @loading (minimum 0ms) {
+          <div class="skeleton" aria-hidden="true"><span style="height: 18rem"></span></div>
+        }
+      }
+
+      <!-- Masqués pendant une partie contre Stockfish, sans être détruits : on y revient dans le même état. -->
+      <nav class="tabs" aria-label="Sections" [hidden]="!!practice()">
         <button [class.on]="tab() === 'games'" [attr.aria-current]="tab() === 'games' ? 'page' : null" (click)="goTab('games')">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg><span class="lbl">Parties</span></button>
         <button [class.on]="tab() === 'training'" [attr.aria-current]="tab() === 'training' ? 'page' : null" (click)="goTab('training')">
@@ -78,7 +89,7 @@ type Tab = 'games' | 'training' | 'openings' | 'progress' | 'settings';
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/></svg><span class="lbl">Réglages</span></button>
       </nav>
 
-      <div [hidden]="tab() !== 'games'" class="pane">
+      <div [hidden]="tab() !== 'games' || !!practice()" class="pane">
         <div [hidden]="!!selected() || scanning()" class="pane">
           @if (username()) { <app-whats-new /> }
           @if (games().length) {
@@ -98,6 +109,9 @@ type Tab = 'games' | 'training' | 'openings' | 'progress' | 'settings';
                 }
               </div>
             </section>
+          }
+          @if (savedPractice(); as s) {
+            <button class="resume-practice" (click)="openPractice(s.start, s)"><b>🤖 Reprendre contre Stockfish</b><small>{{ s.start.origin }}</small></button>
           }
           <app-positions (scan)="openScan()" (open)="openPosition($event)" />
           <app-pgn-import [username]="username()" (pick)="openImported($event)" />
@@ -123,7 +137,8 @@ type Tab = 'games' | 'training' | 'openings' | 'progress' | 'settings';
         </div>
         @if (scanning()) {
           @defer {
-            <app-scan [initial]="scanInitial()" (analyzed)="openPosition($event)" (closed)="back()" />
+            <app-scan [initial]="scanInitial()" (analyzed)="openPosition($event)"
+                      (practiced)="openPractice({ fen: $event.fen, color: $event.bottom, origin: 'Position scannée' })" (closed)="back()" />
           } @loading (minimum 0ms) {
             <div class="skeleton" aria-hidden="true"><span style="height: 18rem"></span></div>
           }
@@ -144,7 +159,7 @@ type Tab = 'games' | 'training' | 'openings' | 'progress' | 'settings';
               <p class="h2h">Contre {{ h.name }} : <span class="w">{{ h.win }} V</span> · {{ h.draw }} N · <span class="l">{{ h.loss }} D</span>
                 <small>sur tes {{ h.total }} parties chargées</small></p>
             }
-            <app-review [game]="g" [username]="reviewUser()" (studyOpening)="studyOpening($event)" (editPosition)="openScan($event)" />
+            <app-review [game]="g" [username]="reviewUser()" (studyOpening)="studyOpening($event)" (editPosition)="openScan($event)" (practice)="openPractice($event)" />
           } @loading (minimum 0ms) {
             <div class="skeleton" aria-hidden="true"><span style="height: 18rem"></span></div>
           }
@@ -152,9 +167,9 @@ type Tab = 'games' | 'training' | 'openings' | 'progress' | 'settings';
         }
       </div>
 
-      <div [hidden]="tab() !== 'training'" class="pane">
+      <div [hidden]="tab() !== 'training' || !!practice()" class="pane">
         @if (username()) {
-          @defer (when tab() === 'training'; prefetch on idle) { <app-training [username]="username()" [games]="games()" /> }
+          @defer (when tab() === 'training'; prefetch on idle) { <app-training [username]="username()" [games]="games()" (practice)="openPractice($event)" /> }
         } @else {
           <div class="empty">
             <h2>Travaille tes erreurs</h2>
@@ -220,6 +235,8 @@ type Tab = 'games' | 'training' | 'openings' | 'progress' | 'settings';
     .resume button { flex: 1 1 12rem; text-align: center; }
     .resume .cta { background: #fff; color: #2a1d7a; font-weight: 800; box-shadow: 0 4px 0 #c9beff; min-height: 3rem; }
     .resume .soft { background: rgba(14, 11, 32, .28); color: var(--on-pop); box-shadow: none; font-weight: 500; }
+    .resume-practice { display: grid; gap: .1rem; text-align: left; padding: .8rem 1rem; }
+    .resume-practice small { color: var(--muted); font-weight: 400; }
     .hero { background: var(--panel); border-radius: 24px; box-shadow: 0 5px 0 var(--depth);
             padding: 1.2rem; display: grid; gap: .7rem; }
     .hero h2 { margin: 0; font-size: 1.5rem; }
@@ -244,6 +261,7 @@ type Tab = 'games' | 'training' | 'openings' | 'progress' | 'settings';
     .tabs .short { display: none; }
     .tabs svg { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
     .tabs button.on { background: var(--panel-2); border-color: var(--pop); color: var(--chalk); font-weight: 700; }
+    .tabs[hidden] { display: none; }
     .pane { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
     .pane[hidden] { display: none; }
     .empty { background: var(--panel); border-radius: 24px; box-shadow: 0 5px 0 var(--depth); padding: 1.2rem; display: grid; gap: .7rem; max-width: 640px; }
@@ -432,6 +450,51 @@ export class AppComponent {
     window.scrollTo({ top: 0 });
   }
 
+  // ---------- partie contre Stockfish ----------
+  practice = signal<{ start: PracticeStart; save: PracticeSave | null } | null>(null);
+  /** Partie interrompue, proposée sur l'accueil. */
+  savedPractice = signal(loadPractice());
+  private practiceScroll = 0;
+
+  openPractice(start: PracticeStart, save: PracticeSave | null = null): void {
+    this.prefetch.cancel();
+    this.practiceScroll = window.scrollY;
+    history.pushState({ practice: true }, '');
+    this.practice.set({ start, save });
+    window.scrollTo({ top: 0 });
+  }
+
+  private closePractice(): void {
+    this.practice.set(null);
+    this.savedPractice.set(loadPractice());
+    setTimeout(() => window.scrollTo({ top: this.practiceScroll }));
+  }
+
+  /** Bilan de la partie jouée : on quitte d'abord les écrans empilés (partie, scan), puis on ouvre le bilan. */
+  reviewPractice(game: ChessComGame): void {
+    const show = () => {
+      if (this.scanning()) {
+        this.scanning.set(false);
+        this.leave(show);
+        return;
+      }
+      this.setTab('games');
+      this.reviewUser.set((this.username() || 'toi').toLowerCase());
+      this.show(game);
+    };
+    this.practice.set(null);
+    this.savedPractice.set(null);
+    this.leave(show);
+  }
+
+  /** Retire l'entrée d'historique courante, puis exécute la suite (sans l'effet habituel du bouton « retour »). */
+  private leave(then: () => void): void {
+    this.skipPop = true;
+    this.afterPop = then;
+    history.back();
+  }
+  private afterPop?: () => void;
+
   /** Parties voisines dans la liste chargée (pour passer de l'une à l'autre sans revenir à la liste). */
   neighbours = computed(() => {
     const g = this.selected();
@@ -456,7 +519,7 @@ export class AppComponent {
 
   show(game: ChessComGame): void {
     this.prefetch.cancel();
-    if (game.time_class !== POSITION) {
+    if (game.time_class !== POSITION && game.time_class !== PRACTICE) {
       this.lastGame.set(game.url);
       try { localStorage.setItem('chess-review:last-game', game.url); } catch { /* ignoré */ }
     }
@@ -470,7 +533,8 @@ export class AppComponent {
   }
 
   back(): void {
-    if (history.state?.review || history.state?.scan) history.back();
+    if (history.state?.review || history.state?.scan || history.state?.practice) history.back();
+    else if (this.practice()) this.closePractice();
     else if (this.scanning()) this.closeScan();
     else this.closeReview();
   }
@@ -479,8 +543,12 @@ export class AppComponent {
   onPopState(): void {
     if (this.skipPop) {
       this.skipPop = false;
+      const then = this.afterPop;
+      this.afterPop = undefined;
+      then?.();
       return;
     }
+    if (this.practice()) return this.closePractice();
     // Retour depuis un autre onglet : on revient aux parties (le bilan éventuellement ouvert reste affiché).
     if (this.tab() !== 'games' && !history.state?.tab) {
       this.setTab('games');
@@ -620,7 +688,7 @@ export class AppComponent {
 
   @HostListener('document:touchstart', ['$event'])
   onTouchStart(e: TouchEvent): void {
-    const ok = this.tab() === 'games' && !this.selected() && !this.scanning() && !!this.username() && !this.loading()
+    const ok = this.tab() === 'games' && !this.selected() && !this.scanning() && !this.practice() && !!this.username() && !this.loading()
       && window.scrollY <= 0 && e.touches.length === 1;
     this.pullStart = ok ? e.touches[0].clientY : null;
   }

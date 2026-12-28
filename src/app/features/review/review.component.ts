@@ -4,6 +4,8 @@ import {
   ChessComGame, ExploredMove, ExploreState, GameReview, MOVE_LABELS, MOVE_LABELS_PLURAL, MoveClass, PositionEval, ReviewedMove, TrainingProblem, isFault, Side,
 } from '../../core/models';
 import { POSITION, SavedPositionsService } from '../../core/saved-positions.service';
+import { OPPONENT_LEVELS, OpponentService, levelName } from '../../core/opponent.service';
+import { PRACTICE, PracticeStart } from '../../core/practice';
 import { EngineService } from '../../core/engine.service';
 import { SettingsService } from '../../core/settings.service';
 import { SoundService } from '../../core/sound.service';
@@ -22,11 +24,6 @@ import { EvalBarComponent } from '../eval-bar/eval-bar.component';
 import { EvalGraphComponent } from '../eval-graph/eval-graph.component';
 
 const QUICK_DEPTH = 10;
-const ENGINE_LEVEL_KEY = 'chess-review:engine-level';
-function readEngineLevel(): number {
-  const n = parseInt(globalThis.localStorage?.getItem(ENGINE_LEVEL_KEY) ?? '', 10);
-  return n >= 0 && n <= 3 ? n : 0;
-}
 
 const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 
@@ -89,8 +86,7 @@ function formatEval(e: PositionEval | null | undefined): string {
             </div>
             @if (!explore()) {
               <p class="hint">Joue un coup sur l'échiquier pour explorer
-                <button class="toggle small-t" [class.on]="vsEngine()" (click)="vsEngine.set(!vsEngine())" [attr.aria-pressed]="vsEngine()"
-                        title="Stockfish répond à chacun de tes coups">🤖 {{ vsEngine() ? 'le moteur répondra' : 'ou joue contre le moteur' }}</button></p>
+                <button class="toggle small-t" (click)="playFrom(fen(), toMove())" [disabled]="!dests().size">🤖 ou joue contre Stockfish</button></p>
             }
           }
         } @else if (review()) {
@@ -104,8 +100,7 @@ function formatEval(e: PositionEval | null | undefined): string {
           </div>
           @if (!explore()) {
             <p class="hint">Joue un coup sur l'échiquier pour explorer une variante
-              <button class="toggle small-t" [class.on]="vsEngine()" (click)="vsEngine.set(!vsEngine())" [attr.aria-pressed]="vsEngine()"
-                      title="Stockfish répond à chacun de tes coups">🤖 {{ vsEngine() ? 'le moteur répondra' : 'ou joue contre le moteur' }}</button></p>
+              <button class="toggle small-t" (click)="playFrom(fen(), userColor())" [disabled]="!dests().size">🤖 ou joue contre Stockfish</button></p>
           }
         }
 
@@ -117,8 +112,8 @@ function formatEval(e: PositionEval | null | undefined): string {
               <button class="toggle small-t" [class.on]="vsEngine()" (click)="vsEngine.set(!vsEngine())" [attr.aria-pressed]="vsEngine()"
                       title="Stockfish répond à chacun de tes coups">🤖 Le moteur répond</button>
               @if (vsEngine()) {
-                <select class="lvl" [value]="engineLevel()" (change)="setEngineLevel(+$any($event.target).value)" aria-label="Niveau du moteur">
-                  @for (l of engineLevels; track l.id) { <option [value]="l.id" [selected]="l.id === engineLevel()">{{ l.label }}</option> }
+                <select class="lvl" (change)="opponent.setLevel($any($event.target).value)" aria-label="Niveau du moteur">
+                  @for (l of engineLevels; track l.id) { <option [value]="l.id" [selected]="l.id === opponent.level().id">{{ levelName(l) }}</option> }
                 </select>
               }
               <button class="primary" (click)="resume()">Reprendre</button>
@@ -189,7 +184,12 @@ function formatEval(e: PositionEval | null | undefined): string {
                     <p class="coach-line book-exit">📖 Sortie de la théorie : la ligne principale continuait par <b>{{ bx.mainSan }}</b>@if (bx.mainLabel) { ({{ bx.mainLabel }})}.</p>
                   }
                 }
-                @if (canRetry()) { <button class="small try" (click)="startRetry()">🎯 Retrouve un meilleur coup</button> }
+                @if (canRetry()) {
+                  <div class="try">
+                    <button class="small" (click)="startRetry()">🎯 Retrouve un meilleur coup</button>
+                    <button class="small" (click)="playFrom(m.fenBefore, m.color, ply() - 1)">🤖 Joue la position d'avant</button>
+                  </div>
+                }
                 @for (l of coachLines(); track $index) { <p class="coach-line">{{ l }}</p> }
                 @if (bestLine(); as bl) {
                   <div class="coach-pv">
@@ -336,7 +336,7 @@ function formatEval(e: PositionEval | null | undefined): string {
               <li>
                 <span class="n">{{ row.n }}.</span>
                 @for (cell of row.cells; track cell.ply) {
-                  <button class="mv" [class.active]="cell.ply === ply()" (click)="goUser(cell.ply)"
+                  <button class="mv" [class.active]="cell.ply === ply()" [class.second]="cell.m.color === 'b'" (click)="goUser(cell.ply)"
                           [attr.aria-current]="cell.ply === ply() ? 'step' : null" [attr.aria-label]="cell.m.san + ', ' + labels[cell.m.cls]">
                     <app-move-icon [cls]="cell.m.cls" />{{ cell.m.san }}
                   </button>
@@ -408,7 +408,7 @@ function formatEval(e: PositionEval | null | undefined): string {
     .retry.wrong { background: rgba(209, 69, 59, .12); border-color: var(--blunder); }
     .retry-actions { display: flex; gap: .3rem; }
     .ghost { background: none; box-shadow: none; border-color: transparent; }
-    .try { justify-self: start; }
+    .try { display: flex; flex-wrap: wrap; gap: .4rem; }
     .story { list-style: none; margin: 0; padding: .6rem .8rem; display: grid; gap: .35rem; background: var(--panel); border-radius: var(--radius); font-size: .9rem; }
     .story li { padding-left: 1rem; position: relative; line-height: 1.35; }
     .story li::before { content: ''; position: absolute; left: 0; top: .45em; width: .45rem; height: .45rem; border-radius: 50%; background: var(--muted); }
@@ -482,6 +482,7 @@ function formatEval(e: PositionEval | null | undefined): string {
     .moves { position: relative; list-style: none; margin: 0; padding: 0; max-height: 340px; overflow: auto; display: grid; gap: .1rem; }
     .moves .mv { min-height: 2.1rem; }
     .moves li { display: grid; grid-template-columns: 2.4rem 1fr 1fr; align-items: center; }
+    .moves .second { grid-column: 3; }
     .n { color: var(--muted); font-size: .85rem; }
     .mv { background: transparent; box-shadow: none; border: 0; text-align: left; padding: .3rem .5rem; display: flex; align-items: center; gap: .45rem; }
     .mv.active { background: var(--panel-2); outline: 2px solid var(--pop); border-radius: 10px; }
@@ -509,6 +510,19 @@ export class ReviewComponent implements OnDestroy {
 
   /** « Modifier » une position scannée : retour à l'écran de correction. */
   editPosition = output<{ fen: string; bottom: Side }>();
+
+  /** Jouer contre Stockfish à partir d'une position du bilan. */
+  practice = output<PracticeStart>();
+
+  playFrom(fen: string, color: Side, ply = this.ply()): void {
+    this.stopAutoplay();
+    const g = this.game();
+    const opponent = this.userColor() === 'w' ? g.black.username : g.white.username;
+    const origin = this.isPosition()
+      ? 'Position enregistrée ou scannée'
+      : `${this.isPlayer() ? 'Ta partie contre ' + opponent : g.white.username + ' – ' + g.black.username}, coup ${Math.ceil((this.plyOffset() + ply + 1) / 2)}`;
+    this.practice.emit({ fen, color, origin });
+  }
 
   private saved = inject(SavedPositionsService);
   /** Position seule (scannée ou enregistrée), sans partie autour. */
@@ -649,7 +663,7 @@ export class ReviewComponent implements OnDestroy {
     const ex = this.explore();
     const m = ex && ex.basePly > 0 ? this.review()?.moves[ex.basePly - 1] : null;
     if (!ex || !m) return this.isPosition() ? "la position d'origine" : 'la position de départ';
-    return `${Math.ceil(ex.basePly / 2)}${ex.basePly % 2 ? '.' : '...'} ${m.san}`;
+    return `${this.moveNumber(ex.basePly)} ${m.san}`;
   });
 
   // ---------- lecture à voix haute ----------
@@ -678,13 +692,20 @@ export class ReviewComponent implements OnDestroy {
   private speakMove(): void {
     const m = this.current();
     if (!m) return;
-    const n = Math.ceil(this.ply() / 2);
+    const n = Math.ceil((this.plyOffset() + this.ply()) / 2);
     const lines = this.coachLines();
     void this.speech.speak(`${n}. ${m.san}. ${this.labels[m.cls]}. ${lines.join(' ')}`);
   }
 
+  /** Demi-coups joués avant la position de départ (partie commencée en cours de route). */
+  private plyOffset = computed(() => {
+    const [, turn, , , , full] = (this.review()?.fens[0] ?? START_FEN).split(' ');
+    return ((parseInt(full, 10) || 1) - 1) * 2 + (turn === 'b' ? 1 : 0);
+  });
+
   moveNumber(ply: number): string {
-    return `${Math.ceil(ply / 2)}${ply % 2 ? '.' : '...'}`;
+    const n = this.plyOffset() + ply;
+    return `${Math.ceil(n / 2)}${n % 2 ? '.' : '...'}`;
   }
 
   /** Commentaire du coup affiché : pourquoi c'est une faute, ou pourquoi c'était le seul coup. */
@@ -746,8 +767,7 @@ export class ReviewComponent implements OnDestroy {
   private pvText(fen: string, pv: string[], ply: number): string {
     const g = new Chess(fen);
     const out: string[] = [];
-    // Les demi-coups impairs sont ceux des Blancs : décalage quand la position de départ est aux Noirs.
-    if (this.review()?.fens[0].split(' ')[1] === 'b') ply++;
+    ply += this.plyOffset();
     for (const [k, u] of pv.slice(0, 6).entries()) {
       try {
         const mv = g.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] });
@@ -869,15 +889,15 @@ export class ReviewComponent implements OnDestroy {
     const r = this.review();
     if (!r) return [];
     const out: { ply: number; label: string }[] = [];
-    const mid = r.fens.findIndex((f, i) => phaseOf(f, i) === 'middlegame');
-    const end = r.fens.findIndex((f, i) => phaseOf(f, i) === 'endgame');
+    const mid = r.fens.findIndex((f, i) => phaseOf(f, this.plyOffset() + i) === 'middlegame');
+    const end = r.fens.findIndex((f, i) => phaseOf(f, this.plyOffset() + i) === 'endgame');
     if (mid > 0) out.push({ ply: mid, label: 'Milieu' });
     if (end > 0) out.push({ ply: end, label: 'Finale' });
     return out;
   });
 
   private otherStats = computed(() => {
-    if (!this.isPlayer() || !this.review()) return [];
+    if (!this.isPlayer() || !this.review() || this.game().time_class === PRACTICE) return [];
     const id = this.game().url;
     return this.stats.forUser(this.username()).filter((s) => s.id !== id);
   });
@@ -913,7 +933,7 @@ export class ReviewComponent implements OnDestroy {
 
     // Phases : précision moyenne de mes coups dans chaque phase (au moins 3 coups).
     const ph: Record<Phase, number[]> = { opening: [], middlegame: [], endgame: [] };
-    r.moves.forEach((m, i) => { if (m.color === me) ph[phaseOf(m.fenBefore, i)].push(acc(m.loss)); });
+    r.moves.forEach((m, i) => { if (m.color === me) ph[phaseOf(m.fenBefore, this.plyOffset() + i)].push(acc(m.loss)); });
     const phases = (Object.keys(ph) as Phase[])
       .filter((k) => ph[k].length >= 3)
       .map((k) => ({ k, a: ph[k].reduce((x, y) => x + y, 0) / ph[k].length }));
@@ -1060,7 +1080,7 @@ export class ReviewComponent implements OnDestroy {
     if (!fen.startsWith('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w')) tags.push(['SetUp', '1'], ['FEN', fen]);
     const parts: string[] = [];
     r.moves.forEach((m, i) => {
-      const num = m.color === 'w' ? `${Math.ceil((i + 1) / 2)}. ` : i === 0 ? `${Math.ceil((i + 1) / 2)}... ` : '';
+      const num = m.color === 'w' || i === 0 ? `${this.moveNumber(i + 1)} ` : '';
       const e = r.evals[i + 1];
       const ev = e.mate !== null && e.mate !== 0 ? `#${e.mate}` : (e.cp / 100).toFixed(2);
       let comment = `[%eval ${ev}]`;
@@ -1388,12 +1408,11 @@ export class ReviewComponent implements OnDestroy {
     { key: 'b' as const, name: this.game().black.username },
   ]);
   rows = computed(() => {
-    const moves = this.review()?.moves ?? [];
     const out: { n: number; cells: { ply: number; m: ReviewedMove }[] }[] = [];
-    for (let i = 0; i < moves.length; i += 2) {
-      const cells = [{ ply: i + 1, m: moves[i] }];
-      if (moves[i + 1]) cells.push({ ply: i + 2, m: moves[i + 1] });
-      out.push({ n: i / 2 + 1, cells });
+    for (const [i, m] of (this.review()?.moves ?? []).entries()) {
+      const n = Math.ceil((this.plyOffset() + i + 1) / 2);
+      if (out.at(-1)?.n !== n) out.push({ n, cells: [] });
+      out.at(-1)!.cells.push({ ply: i + 1, m });
     }
     return out;
   });
@@ -1498,7 +1517,8 @@ export class ReviewComponent implements OnDestroy {
         this.review.set(marked);
         const id = this.book.ready() ? this.book.identify(r.fens) : null;
         if (this.isPosition()) this.openPosition();
-        else this.stats.record(g, marked, this.username(), depth, id?.entry.family, id?.ply);
+        // Les parties contre Stockfish (niveau choisi, coups repris) fausseraient les statistiques de progression.
+        else if (g.time_class !== PRACTICE) this.stats.record(g, marked, this.username(), depth, id?.entry.family, id?.ply);
       }
     } catch (e) {
       if ((e as Error).name !== 'AbortError') this.error.set((e as Error).message || "L'analyse a échoué.");
@@ -1634,34 +1654,10 @@ export class ReviewComponent implements OnDestroy {
     void this.evaluateExplored(move, moves.length).then(() => this.engineReply(move));
   }
 
-  // Niveau du moteur qui répond : en dessous du maximum, il choisit parmi ses 4 meilleurs coups ceux qui ne perdent
-  // pas plus qu'une certaine marge (tirage au hasard) : il commet alors des imprécisions, voire des erreurs.
-  readonly engineLevels = [
-    { id: 0, label: 'Maximum', margin: 0 },
-    { id: 1, label: 'Fort (≈ 2000)', margin: 40 },
-    { id: 2, label: 'Club (≈ 1500)', margin: 120 },
-    { id: 3, label: 'Débutant (≈ 1000)', margin: 300 },
-  ];
-  engineLevel = signal(readEngineLevel());
-  setEngineLevel(id: number): void {
-    this.engineLevel.set(id);
-    try { localStorage.setItem(ENGINE_LEVEL_KEY, String(id)); } catch { /* ignoré */ }
-  }
-
-  /** Coup du moteur selon le niveau choisi (meilleur coup au niveau maximum). */
-  private async pickReply(fen: string, best: string, signal: AbortSignal): Promise<string> {
-    const margin = this.engineLevels.find((l) => l.id === this.engineLevel())?.margin ?? 0;
-    if (!margin) return best;
-    const ev = await this.reviews.evaluate(fen, 10, signal, { multiPv: 4, priority: true });
-    const lines = (ev.lines ?? []).filter((l) => l.pv[0]);
-    if (lines.length < 2) return best;
-    const sign = fen.split(' ')[1] === 'w' ? 1 : -1;
-    const score = (l: { cp: number; mate: number | null }) => sign * (l.mate != null ? Math.sign(l.mate) * 10000 : l.cp);
-    const top = score(lines[0]);
-    // Jamais un mat raté quand il y en a un (le moteur reste crédible) ; sinon, coups à moins de « margin » du meilleur.
-    const ok = lines[0].mate != null && score(lines[0]) > 0 ? [lines[0]] : lines.filter((l) => top - score(l) <= margin);
-    return ok[Math.floor(Math.random() * ok.length)].pv[0];
-  }
+  /** Niveaux du moteur qui répond (les mêmes que pour jouer une partie). */
+  readonly engineLevels = OPPONENT_LEVELS;
+  readonly levelName = levelName;
+  readonly opponent = inject(OpponentService);
 
   /** Mode « le moteur répond » : après le coup de l'utilisateur, Stockfish joue (meilleur coup, ou selon le niveau). */
   private async engineReply(after: ExploredMove): Promise<void> {
@@ -1675,7 +1671,7 @@ export class ReviewComponent implements OnDestroy {
     const ctrl = (this.exploreCtrl ??= new AbortController());
     let uci = ev.bestMove;
     try {
-      [uci] = await Promise.all([this.pickReply(after.fenAfter, ev.bestMove, ctrl.signal), new Promise((res) => setTimeout(res, 250))]);
+      [uci] = await Promise.all([this.opponent.move(after.fenAfter, this.opponent.level(), ctrl.signal), new Promise((res) => setTimeout(res, 250))]);
     } catch {
       return;
     }

@@ -111,6 +111,7 @@ export interface ScannedPosition { fen: string; bottom: Side }
             <button [class.on]="turn() === 'b'" [attr.aria-pressed]="turn() === 'b'" (click)="turn.set('b')">♚ Noirs</button>
           </div>
           <button class="primary go" [disabled]="!ready()" (click)="analyze()">Analyser la position</button>
+          <button class="go" [disabled]="!ready()" (click)="practice()">🤖 Jouer contre Stockfish</button>
           <p class="note" role="status" [class.warn]="!!problem()">{{ note() }}</p>
           @if (possibleCastling().length) {
             <fieldset>
@@ -177,6 +178,8 @@ export class ScanComponent implements OnInit, OnDestroy {
   /** Position à reprendre (« Modifier la position »). */
   initial = input<ScannedPosition | null>(null);
   analyzed = output<ScannedPosition>();
+  /** Jouer la position contre Stockfish. */
+  practiced = output<ScannedPosition>();
   closed = output<void>();
 
   private scan = inject(ScanService);
@@ -452,10 +455,20 @@ export class ScanComponent implements OnInit, OnDestroy {
   });
 
   analyze(): void {
+    const p = this.position();
+    if (p) this.analyzed.emit(p);
+  }
+
+  practice(): void {
+    const p = this.position();
+    if (p) this.practiced.emit(p);
+  }
+
+  private position(): ScannedPosition | null {
     const turn = this.turn();
-    if (!turn || this.problem()) return;
+    if (!turn || this.problem()) return null;
     const rights = [...castlingRights(this.grid())].filter((c) => !this.lostCastling().has(c)).join('');
-    this.analyzed.emit({ fen: buildFen(this.grid(), turn, rights), bottom: this.bottom() });
+    return { fen: buildFen(this.grid(), turn, rights), bottom: this.bottom() };
   }
 }
 

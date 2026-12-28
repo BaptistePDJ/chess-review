@@ -8,6 +8,7 @@ interface Job {
   movetime: number;
   /** Coups autorisés (UCI `searchmoves`) : sert à évaluer la meilleure alternative à un coup. */
   searchMoves?: string[];
+  elo?: number;
   /** File de travail : un moteur reprend de préférence les positions de la même file (table de hachage réutilisée). */
   lane?: string;
   signal?: AbortSignal;
@@ -20,6 +21,8 @@ interface Slot {
   worker?: Worker;
   busy: boolean;
   multiPv: number;
+  /** Force réduite en vigueur sur ce moteur (absente : pleine force). */
+  elo?: number;
   lastLane?: string;
   /** Tâche en cours (pour la rejeter si le moteur plante). */
   job?: Job;
@@ -30,6 +33,8 @@ export interface EvalOptions {
   multiPv?: number;
   searchMoves?: string[];
   lane?: string;
+  /** Force réduite (Elo de Stockfish, 1320 à 3190) : pour jouer contre lui, jamais pour analyser. */
+  elo?: number;
   /** Passe devant les analyses en attente (exploration interactive). */
   priority?: boolean;
 }
@@ -78,7 +83,7 @@ export class EngineService {
     const opts: EvalOptions = typeof multiPvOrOpts === 'number' ? { multiPv: multiPvOrOpts } : multiPvOrOpts;
     return new Promise<PositionEval>((resolve, reject) => {
       const job: Job = {
-        fen, depth, multiPv: opts.multiPv ?? 2, searchMoves: opts.searchMoves, lane: opts.lane,
+        fen, depth, multiPv: opts.multiPv ?? 2, searchMoves: opts.searchMoves, lane: opts.lane, elo: opts.elo,
         movetime: depth >= 20 ? 15000 : depth >= 18 ? 10000 : depth >= 14 ? 5000 : 2500, signal, resolve, reject,
       };
       signal?.addEventListener(
@@ -209,6 +214,11 @@ export class EngineService {
     if (job.multiPv !== slot.multiPv) {
       worker.postMessage(`setoption name MultiPV value ${job.multiPv}`);
       slot.multiPv = job.multiPv;
+    }
+    if (job.elo !== slot.elo) {
+      worker.postMessage(`setoption name UCI_LimitStrength value ${!!job.elo}`);
+      if (job.elo) worker.postMessage(`setoption name UCI_Elo value ${job.elo}`);
+      slot.elo = job.elo;
     }
 
     const sign = job.fen.split(' ')[1] === 'w' ? 1 : -1;
