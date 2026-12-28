@@ -1,7 +1,7 @@
 import { Component, signal } from '@angular/core';
 
 const KEY = 'chess-review:seen-news';
-const VERSION = '2026-12-27';
+const VERSION = '2026-12-28';
 
 /** Carte « Nouveautés » affichée une fois après la mise à jour, pour faire découvrir les nouvelles fonctions. */
 @Component({
@@ -15,7 +15,7 @@ const VERSION = '2026-12-27';
           <button class="x" (click)="dismiss()" aria-label="Fermer les nouveautés">✕</button>
         </header>
         <ul>
-          <li><b>Nouveau</b> : <b>scanne un échiquier</b> (vrai, livre ou écran) pour analyser et garder la position</li>
+          <li><b>Nouveau</b> : <b>scanne un échiquier</b> (vrai, livre ou écran) pour analyser et garder la position, ou <b>partage une capture d'écran</b> vers l'appli : le scan s'ouvre dessus</li>
           <li><b>Récent</b> : parties <b>Lichess</b>, <b>finales</b> de tes parties contre Stockfish, <b>plans</b> après l'ouverture, bilan <b>à voix haute</b>, notification « bilan prêt », synchro entre appareils</li>
           <li><b>Analyse 2× plus rapide</b>, aperçu en 2 secondes, et tes dernières parties déjà analysées à l'ouverture</li>
           <li><b>Bilan</b> : résumé en clair, tournant de la partie, « ⚠ Que menace l'adversaire ? », « 🎯 Retrouve un meilleur coup », moteur à ton niveau</li>

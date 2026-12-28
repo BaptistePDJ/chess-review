@@ -5,6 +5,7 @@ import { ChessComService, GameSource } from './core/chesscom.service';
 import { PrefetchService } from './core/prefetch.service';
 import { Scheduled, dueCount } from './core/srs';
 import { EngineService } from './core/engine.service';
+import { ShareTargetService, SharedImage } from './core/share-target.service';
 import { StreakService } from './core/streak.service';
 import { LogoComponent } from './features/pixel/pixel-art';
 import { BoardThemeService, UiThemeService } from './core/board-theme.service';
@@ -123,7 +124,7 @@ type Tab = 'games' | 'training' | 'openings' | 'progress' | 'settings';
         </div>
         @if (scanning()) {
           @defer {
-            <app-scan [initial]="scanInitial()" (analyzed)="openPosition($event)" (closed)="back()" />
+            <app-scan [initial]="scanInitial()" [shared]="scanShared()" (analyzed)="openPosition($event)" (closed)="back()" />
           } @loading (minimum 0ms) {
             <div class="skeleton" aria-hidden="true"><span style="height: 18rem"></span></div>
           }
@@ -302,6 +303,7 @@ export class AppComponent {
   prefetch = inject(PrefetchService);
   private notify = inject(NotifyService);
   private engine = inject(EngineService);
+  private shareTarget = inject(ShareTargetService);
   /** Applique le thème d'échiquier mémorisé dès le lancement. */
   private boardTheme = inject(BoardThemeService);
   ui = inject(UiThemeService);
@@ -356,6 +358,16 @@ export class AppComponent {
         else if (o.tab) this.goTab(o.tab as Tab);
       });
     });
+    // Capture d'écran partagée depuis une autre appli : le scan s'ouvre directement dessus.
+    this.shareTarget.init();
+    effect(() => {
+      const image = this.shareTarget.image();
+      if (!image) return;
+      untracked(() => {
+        this.shareTarget.image.set(null);
+        this.openShared(image);
+      });
+    });
   }
 
   /** Dernière partie ouverte (pour la reprendre depuis la liste). */
@@ -408,15 +420,29 @@ export class AppComponent {
   // ---------- positions scannées ----------
   scanning = signal(false);
   scanInitial = signal<ScannedPosition | null>(null);
+  scanShared = signal<SharedImage | null>(null);
 
   /** Ouvre le scan (ou la correction d'une position). Le bouton « retour » revient à l'écran d'avant. */
   openScan(initial: ScannedPosition | null = null): void {
     this.prefetch.cancel();
     if (!this.selected()) this.listScroll = window.scrollY;
-    history.pushState({ scan: true }, '');
+    // Venant d'un autre onglet (image partagée), l'entrée de l'onglet devient celle du scan.
+    if (history.state?.tab) history.replaceState({ scan: true }, '');
+    else history.pushState({ scan: true }, '');
     this.scanInitial.set(initial);
+    this.scanShared.set(null);
     this.scanning.set(true);
     window.scrollTo({ top: 0 });
+  }
+
+  /** Image reçue d'une autre appli, quel que soit l'écran affiché ; un scan déjà ouvert repart sur elle. */
+  private openShared(image: SharedImage): void {
+    if (this.scanning()) this.goTab('games');
+    else {
+      this.openScan();
+      this.setTab('games');
+    }
+    this.scanShared.set(image);
   }
 
   openPosition(p: ScannedPosition): void {
@@ -593,7 +619,7 @@ export class AppComponent {
       this.chesscom.saveGames(name, fresh);
       this.listVersion.update((v) => v + 1);
       // Dernières parties pré-analysées en arrière-plan : leur bilan s'ouvrira instantanément.
-      if (!this.selected()) this.prefetch.schedule(fresh, name, () => this.listVersion.update((v) => v + 1));
+      if (!this.selected() && !this.scanning()) this.prefetch.schedule(fresh, name, () => this.listVersion.update((v) => v + 1));
       if (!fresh.length) this.error.set('Aucune partie d’échecs standard trouvée sur les 2 derniers mois.');
     } catch (e) {
       if (token !== this.searchToken) return;
