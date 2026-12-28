@@ -9,9 +9,12 @@ import { StreakService } from './core/streak.service';
 import { LogoComponent } from './features/pixel/pixel-art';
 import { BoardThemeService, UiThemeService } from './core/board-theme.service';
 import { POSITION, positionGame } from './core/saved-positions.service';
+import { OTB, OtbGame, OtbGamesService, otbToGame } from './core/otb-games.service';
 import { ChessComGame, outcomeFor } from './core/models';
 import { GameListComponent } from './features/game-list/game-list.component';
 import { OpeningsComponent } from './features/openings/openings.component';
+import { OtbEntryComponent } from './features/otb/otb-entry.component';
+import { OtbGamesComponent } from './features/otb/otb-games.component';
 import { ProgressComponent } from './features/progress/progress.component';
 import { PgnImportComponent } from './features/pgn-import/pgn-import.component';
 import { ReviewComponent } from './features/review/review.component';
@@ -26,7 +29,7 @@ type Tab = 'games' | 'training' | 'openings' | 'progress' | 'settings';
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [LogoComponent, GameListComponent, OpeningsComponent, PgnImportComponent, PositionsComponent, ProgressComponent, ReviewComponent, ScanComponent, SettingsComponent, TrainingComponent, WhatsNewComponent],
+  imports: [LogoComponent, GameListComponent, OpeningsComponent, OtbEntryComponent, OtbGamesComponent, PgnImportComponent, PositionsComponent, ProgressComponent, ReviewComponent, ScanComponent, SettingsComponent, TrainingComponent, WhatsNewComponent],
   template: `
     @if (pull() > 0) {
       <div class="ptr" [style.height.px]="pull()" aria-hidden="true">
@@ -34,7 +37,7 @@ type Tab = 'games' | 'training' | 'openings' | 'progress' | 'settings';
         {{ pull() >= pullThreshold ? 'Relâche pour actualiser' : 'Tire pour actualiser' }}
       </div>
     }
-    <main [class.reviewing]="!!selected() || scanning()">
+    <main [class.reviewing]="!!selected() || scanning() || !!entry()">
       <header class="top">
         <div class="brand">
           <h1><app-logo class="logo" />Bilan de partie</h1>
@@ -79,7 +82,7 @@ type Tab = 'games' | 'training' | 'openings' | 'progress' | 'settings';
       </nav>
 
       <div [hidden]="tab() !== 'games'" class="pane">
-        <div [hidden]="!!selected() || scanning()" class="pane">
+        <div [hidden]="!!selected() || scanning() || !!entry()" class="pane">
           @if (username()) { <app-whats-new /> }
           @if (games().length) {
             <section class="goal" aria-labelledby="goal-title">
@@ -100,6 +103,7 @@ type Tab = 'games' | 'training' | 'openings' | 'progress' | 'settings';
             </section>
           }
           <app-positions (scan)="openScan()" (open)="openPosition($event)" />
+          <app-otb-games (create)="openEntry()" (edit)="openEntry($event)" (review)="openOtb($event)" />
           <app-pgn-import [username]="username()" (pick)="openImported($event)" />
           @if (games().length) {
             @if (loading()) { <p class="sync" role="status">Actualisation des parties…</p> }
@@ -121,7 +125,13 @@ type Tab = 'games' | 'training' | 'openings' | 'progress' | 'settings';
             </div>
           }
         </div>
-        @if (scanning()) {
+        @if (entry(); as e) {
+          @defer {
+            <app-otb-entry [initial]="e.game" (analyzed)="openOtb($event)" (closed)="back()" />
+          } @loading (minimum 0ms) {
+            <div class="skeleton" aria-hidden="true"><span style="height: 18rem"></span></div>
+          }
+        } @else if (scanning()) {
           @defer {
             <app-scan [initial]="scanInitial()" (analyzed)="openPosition($event)" (closed)="back()" />
           } @loading (minimum 0ms) {
@@ -131,6 +141,7 @@ type Tab = 'games' | 'training' | 'openings' | 'progress' | 'settings';
         @if (selected(); as g) {
           <div class="reviewbar">
             <button class="back" (click)="back()">← Parties</button>
+            @if (otb.byUrl(g.url); as saved) { <button (click)="openEntry(saved)">✎ Corriger les coups</button> }
             @if (neighbours(); as n) {
               <span class="nav">
                 <button (click)="show(n.newer!)" [disabled]="!n.newer" title="Partie plus récente" aria-label="Partie plus récente">‹ <span class="l">Plus </span>récente</button>
@@ -432,6 +443,42 @@ export class AppComponent {
     window.scrollTo({ top: 0 });
   }
 
+  // ---------- parties jouées sur un vrai échiquier ----------
+  readonly otb = inject(OtbGamesService);
+  /** Saisie en cours (`game` null : nouvelle partie). */
+  entry = signal<{ game: OtbGame | null } | null>(null);
+
+  openEntry(game: OtbGame | null = null): void {
+    this.prefetch.cancel();
+    if (!this.selected()) this.listScroll = window.scrollY;
+    history.pushState({ entry: true }, '');
+    this.entry.set({ game });
+    window.scrollTo({ top: 0 });
+  }
+
+  /** Bilan d'une partie saisie, ouvert depuis la liste ou à la fin de la saisie. */
+  openOtb(o: OtbGame): void {
+    // Pseudo mémorisé si les parties en ligne ne sont pas (encore) chargées, pour que les statistiques aillent au bon joueur.
+    const game = otbToGame(o, this.username() || this.storage('get'));
+    this.otb.forgetOldStats(o.id, game.url);
+    this.reviewUser.set((o.color === 'w' ? game.white : game.black).username.toLowerCase());
+    if (!this.entry()) return this.show(game);
+    // Correction depuis un bilan : on y revient au lieu d'empiler un second écran.
+    if (this.selected()) {
+      this.skipPop = true;
+      history.back();
+    } else history.replaceState({ review: true }, '');
+    this.entry.set(null);
+    this.selected.set(game);
+    window.scrollTo({ top: 0 });
+  }
+
+  /** Quitte la saisie : retour au bilan d'où l'on venait, sinon à la liste. */
+  private closeEntry(): void {
+    this.entry.set(null);
+    if (!this.selected()) setTimeout(() => window.scrollTo({ top: this.listScroll }));
+  }
+
   /** Parties voisines dans la liste chargée (pour passer de l'une à l'autre sans revenir à la liste). */
   neighbours = computed(() => {
     const g = this.selected();
@@ -456,7 +503,8 @@ export class AppComponent {
 
   show(game: ChessComGame): void {
     this.prefetch.cancel();
-    if (game.time_class !== POSITION) {
+    this.entry.set(null);
+    if (game.time_class !== POSITION && game.time_class !== OTB) {
       this.lastGame.set(game.url);
       try { localStorage.setItem('chess-review:last-game', game.url); } catch { /* ignoré */ }
     }
@@ -470,7 +518,8 @@ export class AppComponent {
   }
 
   back(): void {
-    if (history.state?.review || history.state?.scan) history.back();
+    if (history.state?.review || history.state?.scan || history.state?.entry) history.back();
+    else if (this.entry()) this.closeEntry();
     else if (this.scanning()) this.closeScan();
     else this.closeReview();
   }
@@ -486,7 +535,8 @@ export class AppComponent {
       this.setTab('games');
       return;
     }
-    if (this.scanning()) this.closeScan();
+    if (this.entry()) this.closeEntry();
+    else if (this.scanning()) this.closeScan();
     else this.closeReview();
   }
 
@@ -620,7 +670,7 @@ export class AppComponent {
 
   @HostListener('document:touchstart', ['$event'])
   onTouchStart(e: TouchEvent): void {
-    const ok = this.tab() === 'games' && !this.selected() && !this.scanning() && !!this.username() && !this.loading()
+    const ok = this.tab() === 'games' && !this.selected() && !this.scanning() && !this.entry() && !!this.username() && !this.loading()
       && window.scrollY <= 0 && e.touches.length === 1;
     this.pullStart = ok ? e.touches[0].clientY : null;
   }

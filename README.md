@@ -94,6 +94,19 @@ personnalisées (en-tête `FEN`) sont gérées ; les variantes (Chess960, etc.) 
 Le « point de vue » détermine ton camp (orientation, tes erreurs, Elo) : automatique = ton pseudo chess.com s'il figure dans la partie, sinon les Blancs.
 Les analyses sont mises en cache comme les autres parties. Le parseur est dans `core/pgn-import.ts`.
 
+## Saisir une partie jouée en vrai (onglet « Parties »)
+
+« Saisir une partie » : on rejoue sur l'échiquier les coups des deux camps, puis « Analyser la partie » ouvre le même bilan
+que pour une partie en ligne (`core/otb-games.service.ts`, `features/otb/`).
+
+- Enregistrée dès le premier coup dans « Mes parties saisies » (`localStorage`, 500 au plus ; incluses dans la sauvegarde et la
+  synchronisation) : on peut s'arrêter et reprendre plus tard
+- Corriger un coup : revenir à la position d'avant et jouer le bon. La suite est gardée tant qu'elle reste possible ;
+  « ↶ Annuler » remet les coups retirés. « ✎ Corriger les coups » est aussi proposé dans le bilan : la partie corrigée est réanalysée
+- Résultat demandé (déduit du mat, du pat ou du matériel insuffisant), adversaire facultatif, date du jour par défaut
+- Comptée dans « Progrès » (cadence « Sur échiquier »), sauf dans la précision selon l'heure, inconnue ici.
+  Supprimer la partie supprime aussi ses statistiques
+
 ## Scanner un échiquier (onglet « Parties »)
 
 « Scanner un échiquier » : photo (vrai échiquier, livre, écran) ou image de la galerie → position → analyse. On peut

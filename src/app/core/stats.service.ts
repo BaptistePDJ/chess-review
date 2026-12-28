@@ -131,8 +131,17 @@ export class StatsService {
     }
   }
 
+  /** Oublie les parties dont l'identifiant commence par `prefix`, sauf `keep`. */
+  forget(prefix: string, keep = ''): void {
+    const list = this.all().filter((s) => !s.id.startsWith(prefix) || s.id === keep);
+    if (list.length !== this.all().length) this.replace(list);
+  }
+
   clear(user: string): void {
-    const list = this.all().filter((s) => s.user !== user);
+    this.replace(this.all().filter((s) => s.user !== user));
+  }
+
+  private replace(list: GameStat[]): void {
     this.all.set(list);
     try {
       localStorage.setItem(KEY, JSON.stringify(list));
