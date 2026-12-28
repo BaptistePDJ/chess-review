@@ -1,4 +1,4 @@
-import { Component, HostListener, OnDestroy, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { Component, HostListener, OnDestroy, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { keepAwake } from '../../core/wake-lock';
 import { PrefetchService } from '../../core/prefetch.service';
 import { ChessComService } from '../../core/chesscom.service';
@@ -10,6 +10,7 @@ import { explainAttempt, explainBest, pieceName } from '../../core/explain';
 import { ChessComGame, MOVE_LABELS, MoveClass, TrainingProblem } from '../../core/models';
 import { ReviewService } from '../../core/review.service';
 import { ScanProgress, TRAINING_PRESETS, TrainingPreset, TrainingService } from '../../core/training.service';
+import { PracticeStart } from '../../core/practice';
 import { BoardComponent } from '../board/board.component';
 import { DailyPuzzleComponent } from '../daily-puzzle/daily-puzzle.component';
 import { EndgamesComponent } from '../endgames/endgames.component';
@@ -153,6 +154,7 @@ function shuffle<T>(a: T[]): T[] {
               } @else if (resolved()) {
                 <button class="primary" (click)="next()">{{ isLast() ? 'Terminer' : 'Suivant →' }}</button>
                 @if (lineText()) { <button (click)="playLine()" [disabled]="linePlaying()">▶ Voir la suite</button> }
+                <button (click)="playFrom()">🤖 Jouer la position</button>
               } @else {
                 <p class="muted">Analyse de ton coup…</p>
               }
@@ -243,6 +245,8 @@ function shuffle<T>(a: T[]): T[] {
 export class TrainingComponent implements OnDestroy {
   username = input.required<string>();
   games = input<ChessComGame[]>([]);
+  /** Jouer la position du problème contre Stockfish. */
+  practice = output<PracticeStart>();
 
   private training = inject(TrainingService);
   private reviews = inject(ReviewService);
@@ -654,6 +658,13 @@ export class TrainingComponent implements OnDestroy {
     } else {
       this.loadProblem(i + 1);
     }
+  }
+
+  playFrom(): void {
+    const p = this.current();
+    if (!p) return;
+    this.stopLine();
+    this.practice.emit({ fen: p.fen, color: p.color, origin: `Ta partie contre ${p.opponent}, coup ${this.moveNumber()}` });
   }
 
   restart(): void {

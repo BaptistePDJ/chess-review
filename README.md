@@ -82,6 +82,18 @@ Stockfish (profondeur 14). Objectif selon l'évaluation de départ : gagner si t
 nulle ; verdict au mat, à la nulle, ou d'après l'évaluation après 25 coups. Indice (flèche du meilleur coup), résultat
 ✓ / ✗ gardé pour chaque finale.
 
+## Jouer contre Stockfish
+
+Depuis une position scannée ou enregistrée, n'importe quel coup d'un bilan, une de tes fautes (« Joue la position d'avant »)
+ou un exercice résolu : choix du camp et du niveau, puis vraie partie avec reprise de coup, indice (toujours à pleine force)
+et abandon. L'objectif (gagner, ou tenir la nulle) suit la même règle que les finales. La partie interrompue se reprend
+depuis l'accueil ; une fois finie, elle s'ouvre en bilan, sans compter dans l'onglet Progrès.
+
+Niveaux (`opponent.service.ts`) : à partir de 1500, `UCI_Elo` de Stockfish. En dessous de son minimum (1320), recherche à
+profondeur 5 où chaque coup reçoit une erreur de jugement aléatoire ; les écarts-types (150, 250, 400 centipions) sont
+réglés par des matchs entre niveaux, environ 300 points d'écart entre deux voisins. L'échelle est celle de Stockfish, pas
+celle de chess.com.
+
 « Problème du jour » : le puzzle quotidien de chess.com (`/pub/puzzle`), joué sur l'échiquier (réponses de l'adversaire automatiques, tout mat accepté).
 
 Les explications sont générées par règles (chess.js + variante principale du moteur), sans IA externe.
