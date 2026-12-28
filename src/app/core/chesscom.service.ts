@@ -44,6 +44,19 @@ export class ChessComService {
       .sort((a, b) => b.end_time - a.end_time);
   }
 
+  /**
+   * Parties récentes d'un adversaire à étudier : remonte les archives par tranches de 3 mois jusqu'à en avoir `enough`
+   * (un an au plus), et n'en garde que les `max` plus récentes.
+   */
+  async scoutingGames(username: string, enough = 120, max = 300): Promise<ChessComGame[]> {
+    const available = Math.min(12, await this.archiveCount(username));
+    const games: ChessComGame[] = [];
+    for (let skip = 0; skip < available && games.length < enough; skip += 3) {
+      games.push(...(await this.recentGames(username, Math.min(3, available - skip), skip)));
+    }
+    return games.slice(0, max);
+  }
+
   /** Dernières parties enregistrées sur le téléphone (affichage instantané au lancement, et hors ligne). */
   cachedGames(username: string): ChessComGame[] {
     try {

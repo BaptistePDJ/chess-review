@@ -16,6 +16,7 @@ const VERSION = '2026-12-28';
         </header>
         <ul>
           <li><b>Nouveau</b> : <b>saisis une partie</b> jouée sur un vrai échiquier, coup par coup, pour l'analyser comme une partie en ligne</li>
+          <li><b>Nouveau</b> : <b>prépare un adversaire</b> : entre son pseudo pour voir ses ouvertures, ses points faibles et quoi jouer contre lui</li>
           <li><b>Nouveau</b> : <b>scanne un échiquier</b> (vrai, livre ou écran) pour analyser et garder la position</li>
           <li><b>Récent</b> : parties <b>Lichess</b>, <b>finales</b> de tes parties contre Stockfish, <b>plans</b> après l'ouverture, bilan <b>à voix haute</b>, notification « bilan prêt », synchro entre appareils</li>
           <li><b>Analyse 2× plus rapide</b>, aperçu en 2 secondes, et tes dernières parties déjà analysées à l'ouverture</li>
