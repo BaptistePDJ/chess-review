@@ -68,6 +68,9 @@ src/app/features/
 4. Problèmes mélangés : on joue sur l'échiquier ; le coup est comparé au meilleur coup, sinon évalué par le moteur
    (coup alternatif aussi bon accepté). En cas d'échec : explication (évaluation avant/après, réfutation de l'adversaire,
    matériel perdu, menace non parée), indice, nouvel essai ou solution commentée.
+   Chaque exercice rappelle le coup joué en partie et son type (gaffe, erreur, coup manqué) avec les chances de gain perdues ;
+   une fois résolu, il explique pourquoi c'était une faute et compare les coups possibles (meilleur, autres coups du moteur
+   en MultiPV 4, tes essais, ta partie) : toucher un coup le montre sur l'échiquier.
 5. Les parties analysées sont mises en cache dans `localStorage` (clé par pseudo et profondeurs).
 6. Problèmes ratés (solution affichée, passés ou trouvés après plusieurs essais) mémorisés par pseudo : « Revoir mes ratés »
    les repropose en révision espacée : un raté revient tout de suite, un problème trouvé du premier coup revient 1 jour

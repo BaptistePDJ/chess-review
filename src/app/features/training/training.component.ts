@@ -1,4 +1,4 @@
-import { Component, HostListener, OnDestroy, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { Component, ElementRef, HostListener, OnDestroy, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { keepAwake } from '../../core/wake-lock';
 import { PrefetchService } from '../../core/prefetch.service';
 import { ChessComService } from '../../core/chesscom.service';
@@ -6,14 +6,16 @@ import { isDue, reschedule } from '../../core/srs';
 import { SoundService } from '../../core/sound.service';
 import { StreakService } from '../../core/streak.service';
 import { Chess, Square } from 'chess.js';
-import { explainAttempt, explainBest, pieceName } from '../../core/explain';
-import { ChessComGame, MOVE_LABELS, MoveClass, TrainingProblem } from '../../core/models';
+import { evalText, explainAttempt, explainBest, pieceName } from '../../core/explain';
+import { ChessComGame, MOVE_LABELS, MoveClass, PositionEval, TrainingProblem } from '../../core/models';
+import { ProblemMove, explainPlayed, problemMoves, winDrop, withArticle } from '../../core/problem-moves';
 import { ReviewService } from '../../core/review.service';
 import { ScanProgress, TRAINING_PRESETS, TrainingPreset, TrainingService } from '../../core/training.service';
 import { PracticeStart } from '../../core/practice';
 import { BoardComponent } from '../board/board.component';
 import { DailyPuzzleComponent } from '../daily-puzzle/daily-puzzle.component';
 import { EndgamesComponent } from '../endgames/endgames.component';
+import { MoveIconComponent } from '../pixel/pixel-art';
 import { etaLabel } from '../../core/eta';
 import { NotifyService } from '../../core/notify.service';
 
@@ -42,7 +44,7 @@ function shuffle<T>(a: T[]): T[] {
 @Component({
   selector: 'app-training',
   standalone: true,
-  imports: [BoardComponent, DailyPuzzleComponent, EndgamesComponent],
+  imports: [BoardComponent, DailyPuzzleComponent, EndgamesComponent, MoveIconComponent],
   template: `
     @if (phase() === 'idle') {
       <div class="card intro">
@@ -160,6 +162,12 @@ function shuffle<T>(a: T[]): T[] {
               }
             </div>
 
+            <p class="played">
+              <app-move-icon [cls]="current()!.cls" />
+              <span>Dans la partie : <strong>{{ current()!.playedSan }}</strong>, {{ withArticle(current()!.cls) }}
+                <small class="muted">(−{{ drop() }}&nbsp;% de chances de gain)</small></span>
+            </p>
+
             @if (status() === 'asking') {
               <p>Trouve le meilleur coup.</p>
               @if (showHint()) { <p class="hint">{{ hintText() }}</p> }
@@ -174,10 +182,23 @@ function shuffle<T>(a: T[]): T[] {
             }
 
             @if (resolved()) {
-              <p class="played">
-                Dans la partie, tu avais joué <strong>{{ current()!.playedSan }}</strong>
-                ({{ labels[current()!.cls].toLowerCase() }}).
-              </p>
+              <p class="sub">Pourquoi {{ current()!.playedSan }} était {{ withArticle(current()!.cls) }} ?</p>
+              <ul>
+                @for (l of playedWhy(); track $index) { <li>{{ l }}</li> }
+              </ul>
+
+              <p class="sub">Les coups possibles <small class="muted">(touche un coup pour le voir)</small></p>
+              <div class="moves">
+                @for (m of moves(); track m.uci) {
+                  <button class="mv" [class.on]="shownMove() === m.uci" [attr.aria-pressed]="shownMove() === m.uci" (click)="showMove(m)">
+                    <app-move-icon [cls]="m.cls" />
+                    <b>{{ m.san }}</b>
+                    <span class="what">{{ labels[m.cls] }}@if (m.tags.includes('game')) { <em>ta partie</em> }@if (m.tags.includes('attempt')) { <em>ton essai</em> }</span>
+                    <span class="ev">{{ evalOf(m) }}</span>
+                  </button>
+                }
+                @if (searching()) { <p class="muted">Recherche des autres coups…</p> }
+              </div>
             }
 
             @if (resolved() && lineText()) {
@@ -225,7 +246,14 @@ function shuffle<T>(a: T[]): T[] {
     .ok { color: var(--best); } .ko { color: var(--blunder); }
     .sub { font-weight: 600; margin-top: .3rem; }
     .hint { color: var(--accent-ink); }
-    .played { color: var(--muted); font-size: .9rem; }
+    .played { display: flex; gap: .5rem; align-items: center; font-size: .92rem; }
+    .moves { display: grid; gap: .3rem; }
+    .mv { width: 100%; display: grid; grid-template-columns: auto minmax(3.2rem, auto) minmax(0, 1fr) auto; gap: .6rem; align-items: center;
+          text-align: left; background: var(--panel-2); border: 1px solid transparent; box-shadow: none; padding: .4rem .6rem; min-height: 2.75rem; font-size: .9rem; }
+    .mv.on { border-color: var(--accent); }
+    .mv .what { color: var(--muted); font-size: .82rem; font-weight: 400; }
+    .mv em { font-style: normal; color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 0 .35rem; margin-left: .35rem; white-space: nowrap; }
+    .mv .ev { font-variant-numeric: tabular-nums; }
     .error { color: var(--blunder); }
     .seg { display: flex; gap: .4rem; flex-wrap: wrap; }
     .seg button.on { background: var(--pop); border-color: var(--pop); color: var(--on-pop); box-shadow: 0 2px 0 var(--pop-deep); font-weight: 600; }
@@ -424,6 +452,53 @@ export class TrainingComponent implements OnDestroy {
     this.loadProblem(0);
   }
 
+  // ---------- coups de la position : meilleur, autres bons coups, essais, coup de la partie ----------
+  private host = inject<ElementRef<HTMLElement>>(ElementRef);
+  readonly withArticle = withArticle;
+  private attempted = signal<ProblemMove[]>([]);
+  /** Recherche MultiPV lancée une fois l'exercice résolu (null : pas encore de réponse). */
+  private search = signal<PositionEval | null>(null);
+  searching = signal(false);
+  shownMove = signal('');
+  drop = computed(() => (this.current() ? winDrop(this.current()!).drop : 0));
+  playedWhy = computed(() => (this.current() ? explainPlayed(this.current()!) : []));
+  moves = computed(() => {
+    const p = this.current();
+    return p ? problemMoves(p, this.search(), this.attempted(), this.reviews) : [];
+  });
+  evalOf = (m: ProblemMove): string => evalText({ ...m.eval, bestMove: '' }, this.current()!.color);
+
+  private async findOthers(): Promise<void> {
+    const p = this.current();
+    const signal = this.solveCtrl?.signal;
+    if (!p) return;
+    this.searching.set(true);
+    try {
+      const depth = Math.max(10, Math.min(16, p.evalBefore.depth ?? this.session.deep));
+      const found = await this.reviews.evaluate(p.fen, depth, signal, { multiPv: 4, priority: true });
+      if (!signal?.aborted) this.search.set(found);
+    } catch {
+      /* moteur indisponible ou exercice quitté : la liste garde les coups déjà connus */
+    } finally {
+      if (!signal?.aborted) this.searching.set(false);
+    }
+  }
+
+  /** Affiche un coup de la liste sur l'échiquier, depuis la position de l'exercice. */
+  showMove(m: ProblemMove): void {
+    const p = this.current();
+    if (!p) return;
+    this.stopLine();
+    const mv = new Chess(p.fen).move({ from: m.uci.slice(0, 2), to: m.uci.slice(2, 4), promotion: m.uci[4] });
+    this.boardFen.set(mv.after);
+    this.lastMove.set([mv.from, mv.to]);
+    this.badge.set({ square: mv.to, cls: m.cls });
+    this.shownMove.set(m.uci);
+    // Sur téléphone, la liste est loin sous l'échiquier : on le ramène à l'écran.
+    const calm = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    this.host.nativeElement.querySelector('app-board')?.scrollIntoView({ block: 'nearest', behavior: calm ? 'auto' : 'smooth' });
+  }
+
   // ---------- suite du moteur ----------
   linePlaying = signal(false);
   private lineTimer?: ReturnType<typeof setInterval>;
@@ -458,6 +533,7 @@ export class TrainingComponent implements OnDestroy {
     this.boardFen.set(p.fen);
     this.lastMove.set(p.lastMove);
     this.badge.set(null);
+    this.shownMove.set('');
     this.linePlaying.set(true);
     let k = 0;
     this.lineTimer = setInterval(() => {
@@ -484,6 +560,9 @@ export class TrainingComponent implements OnDestroy {
     this.solveCtrl = new AbortController();
     this.index.set(i);
     this.attempts.set(0);
+    this.attempted.set([]);
+    this.search.set(null);
+    this.searching.set(false);
     this.resetBoard();
   }
 
@@ -496,6 +575,7 @@ export class TrainingComponent implements OnDestroy {
     this.feedback.set([]);
     this.solution.set([]);
     this.showHint.set(false);
+    this.shownMove.set('');
     this.status.set('asking');
   }
 
@@ -525,9 +605,14 @@ export class TrainingComponent implements OnDestroy {
 
     this.status.set('checking');
     try {
-      const after = await this.reviews.evaluate(mv.after, this.session.deep, this.solveCtrl?.signal, 1);
+      const after = uci === p.playedUci
+        ? p.evalAfterPlayed
+        : await this.reviews.evaluate(mv.after, this.session.deep, this.solveCtrl?.signal, 1);
       if (this.index() !== idx) return;
-      const { cls } = this.reviews.judge(p.evalBefore, after, p.color, uci, p.fen);
+      // Même coup que dans la partie : même verdict (« coup manqué » dépend du coup adverse précédent).
+      const replayed = uci === p.playedUci;
+      const cls = replayed ? p.cls : this.reviews.judge(p.evalBefore, after, p.color, uci, p.fen).cls;
+      this.attempted.update((a) => [...a.filter((x) => x.uci !== uci), { uci, san: mv.san, cls: cls === 'best' ? 'excellent' : cls, eval: after, tags: ['attempt'] }]);
       if (cls === 'best' || cls === 'excellent' || cls === 'great' || cls === 'brilliant') {
         this.resolve(
           'alt', { square: mv.to, cls },
@@ -536,9 +621,10 @@ export class TrainingComponent implements OnDestroy {
         );
       } else {
         this.badge.set({ square: mv.to, cls });
-        this.feedback.set(
-          explainAttempt({ fen: p.fen, color: p.color, attemptUci: uci, evalBefore: p.evalBefore, evalAfter: after }),
-        );
+        this.feedback.set([
+          ...(replayed ? ["C'est le coup que tu avais joué dans la partie."] : []),
+          ...explainAttempt({ fen: p.fen, color: p.color, attemptUci: uci, evalBefore: p.evalBefore, evalAfter: after }),
+        ]);
         this.status.set('wrong');
       }
     } catch (e) {
@@ -556,6 +642,7 @@ export class TrainingComponent implements OnDestroy {
     const outcome: Outcome = this.attempts() <= 1 ? 'first' : 'retry';
     this.outcomes.update((o) => ({ ...o, [this.index()]: outcome }));
     this.remember(outcome);
+    void this.findOthers();
   }
 
   // ---------- problèmes ratés (révision espacée simple) ----------
@@ -644,6 +731,7 @@ export class TrainingComponent implements OnDestroy {
     this.status.set('revealed');
     this.outcomes.update((o) => ({ ...o, [this.index()]: 'failed' }));
     this.remember('failed');
+    void this.findOthers();
   }
 
   next(): void {
