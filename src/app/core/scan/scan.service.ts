@@ -1,6 +1,6 @@
 import { Injectable } from '@angular/core';
 import type { InferenceSession } from 'onnxruntime-web/wasm';
-import { DETECT, Pixels, Quad, WARP_H, WARP_W, cornersFromHeat, letterbox, toPlanes, warpBoard } from './geometry';
+import { DETECT, FINE, Pixels, Quad, WARP_H, WARP_W, cornersFromHeat, letterbox, toPlanes, warpBoard } from './geometry';
 import { cornerDarkness, guessTurns, readGrid, softmax } from './position';
 
 /** Photo prête à être lue. */
@@ -23,12 +23,13 @@ export interface BoardRead {
 const MAX_SIDE = 1600;
 
 /**
- * Reconnaissance d'un échiquier sur une photo. Tout se passe sur l'appareil : deux petits réseaux de neurones
- * (coins de l'échiquier, puis pièces) exécutés par onnxruntime-web, chargés au premier scan seulement.
+ * Reconnaissance d'un échiquier sur une photo. Tout se passe sur l'appareil : trois petits réseaux de neurones
+ * (coins de l'échiquier, pièces, puis pièces de près si l'échiquier est réel) exécutés par onnxruntime-web, chargés au premier scan
+ * seulement.
  */
 @Injectable({ providedIn: 'root' })
 export class ScanService {
-  private sessions?: Promise<{ ort: typeof import('onnxruntime-web/wasm'); corners: InferenceSession; pieces: InferenceSession }>;
+  private sessions?: Promise<{ ort: typeof import('onnxruntime-web/wasm'); corners: InferenceSession; pieces: InferenceSession; real: InferenceSession }>;
 
   /** Charge les réseaux à l'avance (pendant que l'utilisateur prend sa photo). */
   warmup(): void {
@@ -45,8 +46,8 @@ export class ScanService {
         if (!res.ok) throw new Error('Fichiers de reconnaissance introuvables.');
         return ort.InferenceSession.create(new Uint8Array(await res.arrayBuffer()), { executionProviders: ['wasm'] });
       };
-      const [corners, pieces] = [await open('corners'), await open('pieces')];
-      return { ort, corners, pieces };
+      const [corners, pieces, real] = [await open('corners'), await open('pieces'), await open('real')];
+      return { ort, corners, pieces, real };
     })().catch((e) => {
       this.sessions = undefined; // nouvel essai possible
       throw e;
@@ -83,11 +84,20 @@ export class ScanService {
 
   /** Lit les 64 cases de l'échiquier délimité par ses quatre coins. */
   async read(img: Pixels, quad: Quad): Promise<BoardRead> {
-    const { ort, pieces } = await this.load();
+    const { ort, pieces, real } = await this.load();
     const board = warpBoard(img, quad);
     const res = await pieces.run({ board: new ort.Tensor('float32', toPlanes(board), [1, 3, WARP_H, WARP_W]) });
-    const { grid, sure } = readGrid(softmax(res['pieces'].data as Float32Array));
     const flat = (res['flat'].data as Float32Array)[0] > 0;
+    let logits = res['pieces'].data as Float32Array;
+    if (!flat) {
+      // Vraies pièces : le détail qui sépare une tour d'un fou se perd à 32 px par case. On relit deux fois plus grand et on
+      // garde la moyenne des deux avis : chacun se trompe sur d'autres cases.
+      const close = warpBoard(img, quad, FINE);
+      const again = await real.run({ board: new ort.Tensor('float32', toPlanes(close), [1, 3, close.height, close.width]) });
+      const other = again['pieces'].data as Float32Array;
+      logits = logits.map((v, i) => (v + other[i]) / 2);
+    }
+    const { grid, sure } = readGrid(softmax(logits));
     const { turns, sure: turnsSure } = guessTurns(grid, cornerDarkness(board, grid), flat);
     return { grid, sure, turns, turnsSure, flat, board };
   }

@@ -40,6 +40,16 @@ test('scan : coins lus sur les cartes du détecteur, faux sommet ignoré grâce 
   assert.equal(cornersFromHeat(new Float32Array(2 * HEAT * HEAT).fill(-8)), null, 'rien à trouver');
 });
 
+test('scan : deux diagrammes sur une page, un seul est encadré', () => {
+  const out = new Float32Array(2 * HEAT * HEAT).fill(-8);
+  for (const y0 of [6, 46]) {
+    for (const [x, y] of [[24, y0], [52, y0], [52, y0 + 28], [24, y0 + 28]]) out[y * HEAT + x] = 3;
+    for (let y = y0; y <= y0 + 28; y++) for (let x = 24; x <= 52; x++) out[HEAT * HEAT + y * HEAT + x] = 8;
+  }
+  const { quad: q } = cornersFromHeat(out)!;
+  assert.ok(Math.abs(q[2].y - q[0].y - 28 * 4) < 2, `hauteur ${q[2].y - q[0].y}`);
+});
+
 /** Damier dessiné avec le coin bas gauche foncé, dans une image plus grande. */
 function checkerboard(side: number, x0: number, y0: number, w: number, h: number): Pixels {
   const data = new Uint8ClampedArray(w * h * 4).fill(255);
