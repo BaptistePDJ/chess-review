@@ -48,6 +48,64 @@ export function phaseOf(fen: string, ply: number): Phase {
   return pieces <= 6 ? 'endgame' : 'middlegame';
 }
 
+/** Résumé d'une partie analysée, du point de vue de `user` (en minuscules) ; null s'il n'y a pas joué. */
+export function statOf(game: ChessComGame, review: GameReview, user: string, depth: number, opening = '', bookPly?: number): GameStat | null {
+  const white = game.white.username.toLowerCase() === user;
+  const black = game.black.username.toLowerCase() === user;
+  if (!white && !black) return null;
+  const color: Side = white ? 'w' : 'b';
+  const phases: Record<Phase, { sum: number; moves: number }> = {
+    opening: { sum: 0, moves: 0 }, middlegame: { sum: 0, moves: 0 }, endgame: { sum: 0, moves: 0 },
+  };
+  review.moves.forEach((m, i) => {
+    if (m.color !== color) return;
+    const ph = phases[phaseOf(m.fenBefore, i)];
+    ph.sum += moveAccuracy(m.loss);
+    ph.moves++;
+  });
+  const c = review.counts[color];
+  // Pendules [%clk] : fautes commises en manque de temps.
+  let timeTroubleFaults: number | undefined;
+  const clocks = [...game.pgn.matchAll(/\[%clk (\d+):(\d+):(\d+(?:\.\d+)?)\]/g)].map((m) => +m[1] * 3600 + +m[2] * 60 + +m[3]);
+  const base = parseInt(game.time_control?.split('+')[0] ?? '', 10);
+  if (game.time_class !== 'daily' && clocks.length === review.moves.length && base > 0) {
+    timeTroubleFaults = review.moves.filter(
+      (m, i) => m.color === color && isFault(m.cls) && (i >= 2 ? clocks[i - 2] : base) < Math.max(20, base * 0.15),
+    ).length;
+  }
+  let afterBook: GameStat['afterBook'];
+  if (bookPly !== undefined && bookPly < review.moves.length - 4) {
+    const mine = (i: number) => { const w = winPct(review.evals[i].cp); return color === 'w' ? w : 100 - w; };
+    const end = Math.min(bookPly + 10, review.evals.length - 1);
+    afterBook = { ply: bookPly, byMe: review.moves[bookPly].color === color, delta: Math.round(mine(end) - mine(bookPly)) };
+  }
+  return {
+    id: game.url,
+    user,
+    date: game.end_time,
+    color,
+    opponent: white ? game.black.username : game.white.username,
+    myRating: white ? game.white.rating : game.black.rating,
+    opponentRating: white ? game.black.rating : game.white.rating,
+    outcome: outcomeFor(game, user),
+    timeClass: game.time_class,
+    accuracy: review.accuracy[color],
+    opponentAccuracy: review.accuracy[white ? 'b' : 'w'],
+    acpl: review.acpl[color],
+    counts: { brilliant: c.brilliant, great: c.great, inaccuracy: c.inaccuracy, miss: c.miss, mistake: c.mistake, blunder: c.blunder },
+    phases: {
+      opening: { acc: phases.opening.moves ? phases.opening.sum / phases.opening.moves : 0, moves: phases.opening.moves },
+      middlegame: { acc: phases.middlegame.moves ? phases.middlegame.sum / phases.middlegame.moves : 0, moves: phases.middlegame.moves },
+      endgame: { acc: phases.endgame.moves ? phases.endgame.sum / phases.endgame.moves : 0, moves: phases.endgame.moves },
+    },
+    opening: opening || openingFromPgn(game.pgn),
+    depth,
+    timeTroubleFaults,
+    faults: (c.miss ?? 0) + (c.mistake ?? 0) + (c.blunder ?? 0),
+    afterBook,
+  };
+}
+
 @Injectable({ providedIn: 'root' })
 export class StatsService {
   /** Toutes les parties enregistrées (tous pseudos confondus). */
@@ -65,60 +123,8 @@ export class StatsService {
 
   /** Enregistre (ou remplace) le résumé d'une partie analysée pour `user` (en minuscules). */
   record(game: ChessComGame, review: GameReview, user: string, depth: number, opening = '', bookPly?: number): void {
-    const white = game.white.username.toLowerCase() === user;
-    const black = game.black.username.toLowerCase() === user;
-    if (!white && !black) return;
-    const color: Side = white ? 'w' : 'b';
-    const phases: Record<Phase, { sum: number; moves: number }> = {
-      opening: { sum: 0, moves: 0 }, middlegame: { sum: 0, moves: 0 }, endgame: { sum: 0, moves: 0 },
-    };
-    review.moves.forEach((m, i) => {
-      if (m.color !== color) return;
-      const ph = phases[phaseOf(m.fenBefore, i)];
-      ph.sum += moveAccuracy(m.loss);
-      ph.moves++;
-    });
-    const c = review.counts[color];
-    // Pendules [%clk] : fautes commises en manque de temps.
-    let timeTroubleFaults: number | undefined;
-    const clocks = [...game.pgn.matchAll(/\[%clk (\d+):(\d+):(\d+(?:\.\d+)?)\]/g)].map((m) => +m[1] * 3600 + +m[2] * 60 + +m[3]);
-    const base = parseInt(game.time_control?.split('+')[0] ?? '', 10);
-    if (game.time_class !== 'daily' && clocks.length === review.moves.length && base > 0) {
-      timeTroubleFaults = review.moves.filter(
-        (m, i) => m.color === color && isFault(m.cls) && (i >= 2 ? clocks[i - 2] : base) < Math.max(20, base * 0.15),
-      ).length;
-    }
-    let afterBook: GameStat['afterBook'];
-    if (bookPly !== undefined && bookPly < review.moves.length - 4) {
-      const mine = (i: number) => { const w = winPct(review.evals[i].cp); return color === 'w' ? w : 100 - w; };
-      const end = Math.min(bookPly + 10, review.evals.length - 1);
-      afterBook = { ply: bookPly, byMe: review.moves[bookPly].color === color, delta: Math.round(mine(end) - mine(bookPly)) };
-    }
-    const stat: GameStat = {
-      id: game.url,
-      user,
-      date: game.end_time,
-      color,
-      opponent: white ? game.black.username : game.white.username,
-      myRating: white ? game.white.rating : game.black.rating,
-      opponentRating: white ? game.black.rating : game.white.rating,
-      outcome: outcomeFor(game, user),
-      timeClass: game.time_class,
-      accuracy: review.accuracy[color],
-      opponentAccuracy: review.accuracy[white ? 'b' : 'w'],
-      acpl: review.acpl[color],
-      counts: { brilliant: c.brilliant, great: c.great, inaccuracy: c.inaccuracy, miss: c.miss, mistake: c.mistake, blunder: c.blunder },
-      phases: {
-        opening: { acc: phases.opening.moves ? phases.opening.sum / phases.opening.moves : 0, moves: phases.opening.moves },
-        middlegame: { acc: phases.middlegame.moves ? phases.middlegame.sum / phases.middlegame.moves : 0, moves: phases.middlegame.moves },
-        endgame: { acc: phases.endgame.moves ? phases.endgame.sum / phases.endgame.moves : 0, moves: phases.endgame.moves },
-      },
-      opening: opening || openingFromPgn(game.pgn),
-      depth,
-      timeTroubleFaults,
-      faults: (c.miss ?? 0) + (c.mistake ?? 0) + (c.blunder ?? 0),
-      afterBook,
-    };
+    const stat = statOf(game, review, user, depth, opening, bookPly);
+    if (!stat) return;
     const list = this.all().filter((s) => !(s.id === stat.id && s.user === user));
     list.push(stat);
     list.sort((a, b) => a.date - b.date);
@@ -131,8 +137,17 @@ export class StatsService {
     }
   }
 
+  /** Oublie les parties dont l'identifiant commence par `prefix`, sauf `keep`. */
+  forget(prefix: string, keep = ''): void {
+    const list = this.all().filter((s) => !s.id.startsWith(prefix) || s.id === keep);
+    if (list.length !== this.all().length) this.replace(list);
+  }
+
   clear(user: string): void {
-    const list = this.all().filter((s) => s.user !== user);
+    this.replace(this.all().filter((s) => s.user !== user));
+  }
+
+  private replace(list: GameStat[]): void {
     this.all.set(list);
     try {
       localStorage.setItem(KEY, JSON.stringify(list));

@@ -18,8 +18,10 @@ export interface OpeningLeak {
 
 const MAX_PLIES = 26;
 
+export interface FirstMoves { ucis: string[]; sans: string[]; fens: string[] }
+
 /** Premiers coups d'une partie (SAN → UCI et positions), sans analyser tout le PGN. */
-function firstMoves(pgn: string): { ucis: string[]; sans: string[]; fens: string[] } | null {
+export function firstMoves(pgn: string): FirstMoves | null {
   const body = pgn
     .replace(/\[[^\]]*\]/g, ' ')
     .replace(/\{[^}]*\}/g, ' ')
@@ -43,25 +45,25 @@ function firstMoves(pgn: string): { ucis: string[]; sans: string[]; fens: string
   return out.ucis.length ? out : null;
 }
 
-interface LeakHit { key: string; leak: Omit<OpeningLeak, 'n' | 'score'>; pts: number }
+export interface LeakHit { key: string; leak: Omit<OpeningLeak, 'n' | 'score'>; pts: number }
 
 /** Résultat par partie (null : pas de sortie du joueur lui-même), mémorisé par URL : les parties ne changent pas. */
 const memo = new Map<string, LeakHit | null>();
 
-export function leakOf(game: ChessComGame, username: string, book: OpeningBookService): LeakHit | null {
+export function leakOf(game: ChessComGame, username: string, book: OpeningBookService, moves?: FirstMoves | null): LeakHit | null {
   const me = username.toLowerCase();
   const memoKey = `${me}|${game.url}`;
   if (memo.has(memoKey)) return memo.get(memoKey)!;
-  const hit = computeLeak(game, me, book);
+  const hit = computeLeak(game, me, book, moves);
   memo.set(memoKey, hit);
   return hit;
 }
 
-function computeLeak(game: ChessComGame, me: string, book: OpeningBookService): LeakHit | null {
+function computeLeak(game: ChessComGame, me: string, book: OpeningBookService, moves?: FirstMoves | null): LeakHit | null {
   const white = game.white.username.toLowerCase() === me;
   if (!white && game.black.username.toLowerCase() !== me) return null;
   const color = white ? 'w' : 'b';
-  const mv = firstMoves(game.pgn);
+  const mv = moves ?? firstMoves(game.pgn);
   if (!mv) return null;
   const id = book.identify(mv.fens);
   if (!id) return null;

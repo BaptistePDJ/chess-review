@@ -1,3 +1,4 @@
+import type { OtbGame } from './otb-games.service';
 import type { SavedPosition } from './saved-positions.service';
 
 /**
@@ -66,6 +67,11 @@ export function mergeEntry(key: string, local: string | null, incoming: string):
   if (name === 'positions' && Array.isArray(a) && Array.isArray(b)) {
     const all = unionBy(a as SavedPosition[], b as SavedPosition[], (p) => p.fen, (x) => x);
     return JSON.stringify(all.sort((x, y) => y.date - x.date).slice(0, 200));
+  }
+  if (name === 'otb-games' && Array.isArray(a) && Array.isArray(b)) {
+    // Même partie des deux côtés : la dernière version modifiée.
+    const all = unionBy(a as OtbGame[], b as OtbGame[], (g) => g.id, (x, y) => (y.updated > x.updated ? y : x));
+    return JSON.stringify(all.sort((x, y) => y.date.localeCompare(x.date) || y.updated - x.updated).slice(0, 500));
   }
   if (name === 'endgames' && isObj(a) && isObj(b)) {
     const out: Record<string, boolean> = { ...(a as Record<string, boolean>) };

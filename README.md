@@ -82,6 +82,18 @@ Stockfish (profondeur 14). Objectif selon l'évaluation de départ : gagner si t
 nulle ; verdict au mat, à la nulle, ou d'après l'évaluation après 25 coups. Indice (flèche du meilleur coup), résultat
 ✓ / ✗ gardé pour chaque finale.
 
+## Jouer contre Stockfish
+
+Depuis une position scannée ou enregistrée, n'importe quel coup d'un bilan, une de tes fautes (« Joue la position d'avant »)
+ou un exercice résolu : choix du camp et du niveau, puis vraie partie avec reprise de coup, indice (toujours à pleine force)
+et abandon. L'objectif (gagner, ou tenir la nulle) suit la même règle que les finales. La partie interrompue se reprend
+depuis l'accueil ; une fois finie, elle s'ouvre en bilan, sans compter dans l'onglet Progrès.
+
+Niveaux (`opponent.service.ts`) : à partir de 1500, `UCI_Elo` de Stockfish. En dessous de son minimum (1320), recherche à
+profondeur 5 où chaque coup reçoit une erreur de jugement aléatoire ; les écarts-types (150, 250, 400 centipions) sont
+réglés par des matchs entre niveaux, environ 300 points d'écart entre deux voisins. L'échelle est celle de Stockfish, pas
+celle de chess.com.
+
 « Problème du jour » : le puzzle quotidien de chess.com (`/pub/puzzle`), joué sur l'échiquier (réponses de l'adversaire automatiques, tout mat accepté).
 
 Les explications sont générées par règles (chess.js + variante principale du moteur), sans IA externe.
@@ -94,10 +106,26 @@ personnalisées (en-tête `FEN`) sont gérées ; les variantes (Chess960, etc.) 
 Le « point de vue » détermine ton camp (orientation, tes erreurs, Elo) : automatique = ton pseudo chess.com s'il figure dans la partie, sinon les Blancs.
 Les analyses sont mises en cache comme les autres parties. Le parseur est dans `core/pgn-import.ts`.
 
+## Saisir une partie jouée en vrai (onglet « Parties »)
+
+« Saisir une partie » : on rejoue sur l'échiquier les coups des deux camps, puis « Analyser la partie » ouvre le même bilan
+que pour une partie en ligne (`core/otb-games.service.ts`, `features/otb/`).
+
+- Enregistrée dès le premier coup dans « Mes parties saisies » (`localStorage`, 500 au plus ; incluses dans la sauvegarde et la
+  synchronisation) : on peut s'arrêter et reprendre plus tard
+- Corriger un coup : revenir à la position d'avant et jouer le bon. La suite est gardée tant qu'elle reste possible ;
+  « ↶ Annuler » remet les coups retirés. « ✎ Corriger les coups » est aussi proposé dans le bilan : la partie corrigée est réanalysée
+- Résultat demandé (déduit du mat, du pat ou du matériel insuffisant), adversaire facultatif, date du jour par défaut
+- Comptée dans « Progrès » (cadence « Sur échiquier »), sauf dans la précision selon l'heure, inconnue ici.
+  Supprimer la partie supprime aussi ses statistiques
+
 ## Scanner un échiquier (onglet « Parties »)
 
 « Scanner un échiquier » : photo (vrai échiquier, livre, écran) ou image de la galerie → position → analyse. On peut
 aussi placer les pièces à la main.
+
+Sur Android, « Partager » une image ou une capture d'écran depuis une autre appli, puis « Scanner l'échiquier », ouvre
+directement le scan sur cette image (`ShareTargetPlugin.java` côté natif, `core/share-target.service.ts` côté web).
 
 1. **Cadre** : l'appli cherche les quatre coins. Si elle n'est pas sûre d'elle, elle montre le cadre à ajuster (loupe sous le doigt).
 2. **Vérification** : les cases lues sans certitude sont entourées en orange ; « 👁 Photo » montre l'échiquier photographié
@@ -108,29 +136,35 @@ aussi placer les pièces à la main.
    « 💾 Enregistrer » garde la position affichée (celle du scan ou celle atteinte en explorant) dans « Mes positions »
    (`localStorage`, 200 au plus ; incluses dans la sauvegarde et la synchronisation).
 
-Tout tourne sur le téléphone (`core/scan/`) : deux petits réseaux (`src/assets/scan/`, 21 Mo) exécutés par onnxruntime-web,
+Tout tourne sur le téléphone (`core/scan/`) : trois petits réseaux (`src/assets/scan/`, 33 Mo) exécutés par onnxruntime-web,
 chargés au premier scan. `corners.onnx` trouve les coins ; l'échiquier est redressé (320×352) ; `pieces.onnx` lit les 64 cases
-d'un coup, avec leur voisinage. Les scripts d'entraînement sont dans `scripts/scan/`.
+d'un coup, avec leur voisinage, et dit si c'est un dessin ou un vrai échiquier. Pour un vrai échiquier, `real.onnx` relit les cases
+deux fois plus grandes (640×704) et l'appli garde la moyenne des deux avis. Les scripts d'entraînement sont dans `scripts/scan/`.
 
 **Fiabilité mesurée** (code de l'appli, images jamais vues à l'entraînement) :
 
 | Cas | Images | Échiquier trouvé | Cases justes | Positions lues sans aucune faute |
 | --- | --- | --- | --- | --- |
-| Écran, dessins de chess.com (appris, sur d'autres images) | 60 | 55 | 99,97 % | 57 |
-| Écran, dessins de pièces inconnus | 50 | 47 | 99,5 % | 47 |
-| Livre, dessins de pièces inconnus | 50 | 47 | 99,8 % | 45 |
-| Vrai échiquier, pièces jamais vues (photos) | 31 | 31 | 95,5 % | 6 (en général 3 cases à corriger) |
-| Rendus 3D, pièces jamais vues | 50 | 48 | 94,5 % | 16 (en général 2 cases à corriger) |
+| Écran, dessins de chess.com (appris, sur d'autres images) | 60 | 56 | 99,97 % | 57 |
+| Écran, dessins de pièces inconnus | 50 | 47 | 99,3 % | 46 |
+| Livre, dessins de pièces inconnus | 50 | 47 | 99,7 % | 43 |
+| Vrai échiquier, pièces jamais vues (photos) | 31 | 31 | 98,8 % | 17 (une ou deux cases à corriger sur les autres) |
+| Vrai échiquier de l'utilisateur, positions gardées pour le test (téléphone, une table et un sol) | 9 | 9 | 99,1 % | 4 (une case à corriger sur les autres) |
+| Rendus 3D, pièces jamais vues | 50 | 47 | 94,7 % | 16 (en général 2 cases à corriger) |
 
 - Écrans et livres sont des images fabriquées (perspective, flou, moiré, ombres), pas de vraies photos : à confirmer à l'usage.
   Les échiquiers mal cadrés sont surtout ceux qui sortent de l'image.
 - Les 31 photos montrent un seul jeu (Staunton en plastique, tapis vert), sous un seul angle. Un jeu fantaisie, ou une prise de vue
   rasante qui cache des pièces, se lira nettement moins bien.
-- Sur un vrai échiquier, environ 7 fautes sur 10 sont entourées en orange : relire toute la position reste nécessaire.
+- L'échiquier de l'utilisateur : 38 photos de 8 positions, prises au téléphone. Six positions ont servi à l'entraînement, deux jamais
+  (5 cases fausses sur 576, toutes entourées en orange ; 33 au départ, 24 avec `pieces.onnx` réentraîné mais sans `real.onnx`). Ses pages de livre sont lues
+  sans faute (8 sur 8, dont 2 jamais vues). Les photos ne sont pas dans le dépôt.
+- Sur un vrai échiquier inconnu, environ 8 fautes sur 10 sont entourées en orange : relire toute la position reste nécessaire.
 
 Données d'entraînement : [Chessboard renders](https://huggingface.co/datasets/PeterAM4/chessboard-renders) (Peter A. Massih, CC BY 4.0) ;
 [photos annotées](https://huggingface.co/datasets/dopaul/chess-pieces-merged) et [contours](https://huggingface.co/datasets/dopaul/chess-board-segmentation)
-(dopaul, via Roboflow, CC BY 4.0) ; écrans et diagrammes fabriqués avec les dessins de pièces de PyChess et Scid.
+(dopaul, via Roboflow, CC BY 4.0) ; [pièces](https://huggingface.co/datasets/surawut/chess-pieces-dataset-yolo) et
+[coins](https://huggingface.co/datasets/surawut/chessboard-dataset-yolo) de parties filmées (surawut, CC BY 4.0) ; écrans et diagrammes fabriqués avec les dessins de pièces de PyChess et Scid.
 Photos de test : [chess-pieces-mjzgj](https://universe.roboflow.com/roboflow-100/chess-pieces-mjzgj) (Roboflow 100, CC BY 4.0).
 Base des réseaux : RegNetX-400MF de `pycls` (MIT), via timm.
 
@@ -282,6 +316,18 @@ Cinq thèmes d'échiquier et sons de coups dans les réglages du bilan.
   (étiquette « Analyse… ») ; leur bilan s'ouvre ensuite instantanément et l'onglet Progrès les compte déjà.
   Désactivable dans les Paramètres
 - Raccourcis en tête de liste : reprendre le dernier bilan ouvert, exercices ratés à revoir
+
+## Préparer un adversaire
+
+Accueil → « Préparer un adversaire » (ou « Préparer la revanche » dans le bilan d'une partie). Entre un pseudo chess.com ou
+Lichess (selon le site choisi) : ses parties publiques récentes sont lues (au moins 120 si possible, 12 mois et 300 parties au plus).
+
+- **Ton plan** : parmi les premiers coups que tu joues déjà, celui contre lequel il marque le moins, et sa réaction habituelle
+- **Ses points faibles** : ouvertures où il marque nettement moins que d'habitude (au moins 4 parties, écart ramené vers sa
+  moyenne quand il y a peu de parties), camp, défaites au temps, mats rapides, parties courtes ou longues, sorties de théorie
+- **Phase la plus faible** : à la demande, Stockfish analyse ses 10 dernières parties et compare sa précision à celle de ses
+  adversaires dans les mêmes parties
+- **Ses ouvertures** : explorateur coup par coup (13 premiers coups) avec ses fréquences, ses résultats et ses parties
 
 ## Pistes suivantes
 

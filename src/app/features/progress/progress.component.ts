@@ -7,10 +7,11 @@ import { RatingChartComponent } from './rating-chart.component';
 import { calibration, gameRating } from '../../core/elo';
 import { keepAwake } from '../../core/wake-lock';
 import { PrefetchService } from '../../core/prefetch.service';
+import { OTB, OtbGamesService, otbToGame } from '../../core/otb-games.service';
 import { NotifyService } from '../../core/notify.service';
 import { etaLabel } from '../../core/eta';
 
-const CLASS_LABELS: Record<string, string> = { bullet: 'Bullet', blitz: 'Blitz', rapid: 'Rapide', daily: 'Par jour', classical: 'Classique' };
+const CLASS_LABELS: Record<string, string> = { bullet: 'Bullet', blitz: 'Blitz', rapid: 'Rapide', daily: 'Par jour', classical: 'Classique', [OTB]: 'Sur échiquier' };
 const OUTCOME_LABELS = { win: 'Victoire', draw: 'Nulle', loss: 'Défaite' } as const;
 const BATCH_DEPTH = 12;
 const W = 320;
@@ -124,7 +125,7 @@ const mean = (a: number[]) => (a.length ? a.reduce((s, x) => s + x, 0) / a.lengt
         </svg>
         @if (selected(); as s) {
           <div class="sel-info">
-            <span><strong>{{ outcomeLabel[s.outcome] }}</strong> contre {{ s.opponent }} ({{ s.opponentRating }}) · {{ date(s.date) }}</span>
+            <span><strong>{{ outcomeLabel[s.outcome] }}</strong> contre {{ s.opponent }} @if (s.opponentRating) { ({{ s.opponentRating }}) } · {{ date(s.date) }}</span>
             <span>Précision {{ s.accuracy.toFixed(1) }} % (adversaire {{ s.opponentAccuracy.toFixed(1) }} %)</span>
             @if (gameOf(s); as g) { <button class="small" (click)="open.emit(g)">Ouvrir le bilan</button> }
           </div>
@@ -262,6 +263,7 @@ export class ProgressComponent implements OnDestroy {
   games = input<ChessComGame[]>([]);
   open = output<ChessComGame>();
 
+  private otb = inject(OtbGamesService);
   private statsService = inject(StatsService);
   private reviews = inject(ReviewService);
   private book = inject(OpeningBookService);
@@ -418,6 +420,7 @@ export class ProgressComponent implements OnDestroy {
     const rows = slots
       .map((sl) => {
         const list = this.stats().filter((s) => {
+          if (s.timeClass === OTB) return false; // heure de la partie inconnue
           const h = new Date(s.date * 1000).getHours();
           return sl.from < sl.to ? h >= sl.from && h < sl.to : h >= sl.from || h < sl.to;
         });
@@ -464,7 +467,8 @@ export class ProgressComponent implements OnDestroy {
   }
 
   gameOf(s: GameStat): ChessComGame | undefined {
-    return this.games().find((g) => g.url === s.id);
+    const saved = this.otb.byUrl(s.id);
+    return saved ? otbToGame(saved, this.username()) : this.games().find((g) => g.url === s.id);
   }
 
   reset(): void {

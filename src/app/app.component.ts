@@ -5,18 +5,25 @@ import { ChessComService, GameSource } from './core/chesscom.service';
 import { PrefetchService } from './core/prefetch.service';
 import { Scheduled, dueCount } from './core/srs';
 import { EngineService } from './core/engine.service';
+import { ShareTargetService, SharedImage } from './core/share-target.service';
 import { StreakService } from './core/streak.service';
 import { LogoComponent } from './features/pixel/pixel-art';
 import { BoardThemeService, UiThemeService } from './core/board-theme.service';
+import { PRACTICE, PracticeSave, PracticeStart, loadPractice } from './core/practice';
 import { POSITION, positionGame } from './core/saved-positions.service';
+import { OTB, OtbGame, OtbGamesService, otbToGame } from './core/otb-games.service';
 import { ChessComGame, outcomeFor } from './core/models';
 import { GameListComponent } from './features/game-list/game-list.component';
 import { OpeningsComponent } from './features/openings/openings.component';
+import { OtbEntryComponent } from './features/otb/otb-entry.component';
+import { OtbGamesComponent } from './features/otb/otb-games.component';
+import { PracticeComponent } from './features/practice/practice.component';
 import { ProgressComponent } from './features/progress/progress.component';
 import { PgnImportComponent } from './features/pgn-import/pgn-import.component';
 import { ReviewComponent } from './features/review/review.component';
 import { PositionsComponent } from './features/scan/positions.component';
 import { ScanComponent, ScannedPosition } from './features/scan/scan.component';
+import { ScoutComponent } from './features/scout/scout.component';
 import { SettingsComponent } from './features/settings/settings.component';
 import { WhatsNewComponent } from './features/whats-new/whats-new.component';
 import { TrainingComponent } from './features/training/training.component';
@@ -26,7 +33,7 @@ type Tab = 'games' | 'training' | 'openings' | 'progress' | 'settings';
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [LogoComponent, GameListComponent, OpeningsComponent, PgnImportComponent, PositionsComponent, ProgressComponent, ReviewComponent, ScanComponent, SettingsComponent, TrainingComponent, WhatsNewComponent],
+  imports: [LogoComponent, GameListComponent, OpeningsComponent, OtbEntryComponent, OtbGamesComponent, PgnImportComponent, PositionsComponent, PracticeComponent, ProgressComponent, ReviewComponent, ScanComponent, ScoutComponent, SettingsComponent, TrainingComponent, WhatsNewComponent],
   template: `
     @if (pull() > 0) {
       <div class="ptr" [style.height.px]="pull()" aria-hidden="true">
@@ -34,7 +41,7 @@ type Tab = 'games' | 'training' | 'openings' | 'progress' | 'settings';
         {{ pull() >= pullThreshold ? 'Relâche pour actualiser' : 'Tire pour actualiser' }}
       </div>
     }
-    <main [class.reviewing]="!!selected() || scanning()">
+    <main [class.reviewing]="!!selected() || scanning() || scouting() || !!entry() || !!practice()">
       <header class="top">
         <div class="brand">
           <h1><app-logo class="logo" />Bilan de partie</h1>
@@ -65,7 +72,16 @@ type Tab = 'games' | 'training' | 'openings' | 'progress' | 'settings';
         <p class="offline">Hors ligne : affichage des parties enregistrées. <button class="link" (click)="refresh()">Réessayer</button></p>
       }
 
-      <nav class="tabs" aria-label="Sections">
+      @if (practice(); as p) {
+        @defer {
+          <app-practice [start]="p.start" [resume]="p.save" [player]="username()" (closed)="back()" (reviewed)="reviewPractice($event)" />
+        } @loading (minimum 0ms) {
+          <div class="skeleton" aria-hidden="true"><span style="height: 18rem"></span></div>
+        }
+      }
+
+      <!-- Masqués pendant une partie contre Stockfish, sans être détruits : on y revient dans le même état. -->
+      <nav class="tabs" aria-label="Sections" [hidden]="!!practice()">
         <button [class.on]="tab() === 'games'" [attr.aria-current]="tab() === 'games' ? 'page' : null" (click)="goTab('games')">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg><span class="lbl">Parties</span></button>
         <button [class.on]="tab() === 'training'" [attr.aria-current]="tab() === 'training' ? 'page' : null" (click)="goTab('training')">
@@ -78,8 +94,8 @@ type Tab = 'games' | 'training' | 'openings' | 'progress' | 'settings';
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/></svg><span class="lbl">Réglages</span></button>
       </nav>
 
-      <div [hidden]="tab() !== 'games'" class="pane">
-        <div [hidden]="!!selected() || scanning()" class="pane">
+      <div [hidden]="tab() !== 'games' || !!practice()" class="pane">
+        <div [hidden]="!!selected() || scanning() || scouting() || !!entry()" class="pane">
           @if (username()) { <app-whats-new /> }
           @if (games().length) {
             <section class="goal" aria-labelledby="goal-title">
@@ -99,7 +115,15 @@ type Tab = 'games' | 'training' | 'openings' | 'progress' | 'settings';
               </div>
             </section>
           }
+          @if (savedPractice(); as s) {
+            <button class="resume-practice" (click)="openPractice(s.start, s)"><b>🤖 Reprendre contre Stockfish</b><small>{{ s.start.origin }}</small></button>
+          }
           <app-positions (scan)="openScan()" (open)="openPosition($event)" />
+          <app-otb-games (create)="openEntry()" (edit)="openEntry($event)" (review)="openOtb($event)" />
+          <button class="scout" (click)="openScout()">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21M8 12.5c.6-1.4 1.5-2 2.5-2s1.9.6 2.5 2"/><circle cx="10.5" cy="8" r="1.2"/></svg>
+            <span><b>Préparer un adversaire</b><small>Ses ouvertures et ses points faibles</small></span>
+          </button>
           <app-pgn-import [username]="username()" (pick)="openImported($event)" />
           @if (games().length) {
             @if (loading()) { <p class="sync" role="status">Actualisation des parties…</p> }
@@ -121,16 +145,34 @@ type Tab = 'games' | 'training' | 'openings' | 'progress' | 'settings';
             </div>
           }
         </div>
-        @if (scanning()) {
+        @if (scouting()) {
+          <div [hidden]="!!selected() || scanning() || !!entry()" class="pane">
+            @defer {
+              <app-scout [username]="username()" [games]="games()" [initial]="scoutInitial()"
+                         (open)="openScouted($event)" (study)="studyOpening($event)" (closed)="back()" />
+            } @loading (minimum 0ms) {
+              <div class="skeleton" aria-hidden="true"><span style="height: 12rem"></span></div>
+            }
+          </div>
+        }
+        @if (entry(); as e) {
           @defer {
-            <app-scan [initial]="scanInitial()" (analyzed)="openPosition($event)" (closed)="back()" />
+            <app-otb-entry [initial]="e.game" (analyzed)="openOtb($event)" (closed)="back()" />
+          } @loading (minimum 0ms) {
+            <div class="skeleton" aria-hidden="true"><span style="height: 18rem"></span></div>
+          }
+        } @else if (scanning()) {
+          @defer {
+            <app-scan [initial]="scanInitial()" [shared]="scanShared()" (analyzed)="openPosition($event)"
+                      (practiced)="openPractice({ fen: $event.fen, color: $event.bottom, origin: 'Position scannée' })" (closed)="back()" />
           } @loading (minimum 0ms) {
             <div class="skeleton" aria-hidden="true"><span style="height: 18rem"></span></div>
           }
         } @else {
         @if (selected(); as g) {
           <div class="reviewbar">
-            <button class="back" (click)="back()">← Parties</button>
+            <button class="back" (click)="back()">← {{ scouting() ? 'Adversaire' : 'Parties' }}</button>
+            @if (otb.byUrl(g.url); as saved) { <button (click)="openEntry(saved)">✎ Corriger les coups</button> }
             @if (neighbours(); as n) {
               <span class="nav">
                 <button (click)="show(n.newer!)" [disabled]="!n.newer" title="Partie plus récente" aria-label="Partie plus récente">‹ <span class="l">Plus </span>récente</button>
@@ -140,11 +182,16 @@ type Tab = 'games' | 'training' | 'openings' | 'progress' | 'settings';
           </div>
           <!-- Écran de bilan (échiquier, moteur…) chargé à part : la liste s'affiche plus vite au lancement. -->
           @defer (prefetch on idle) {
-            @if (headToHead(); as h) {
-              <p class="h2h">Contre {{ h.name }} : <span class="w">{{ h.win }} V</span> · {{ h.draw }} N · <span class="l">{{ h.loss }} D</span>
-                <small>sur tes {{ h.total }} parties chargées</small></p>
+            <!-- Une seule ligne : l'échiquier reste haut dans l'écran. -->
+            @if (headToHead() || opponentToScout()) {
+              <p class="h2h">
+                @if (headToHead(); as h) {
+                  Contre {{ h.name }} : <span class="w">{{ h.win }} V</span> · {{ h.draw }} N · <span class="l">{{ h.loss }} D</span>
+                }
+                @if (opponentToScout(); as o) { <button class="link" (click)="openScout(o)">Préparer la revanche</button> }
+              </p>
             }
-            <app-review [game]="g" [username]="reviewUser()" (studyOpening)="studyOpening($event)" (editPosition)="openScan($event)" />
+            <app-review [game]="g" [username]="reviewUser()" (studyOpening)="studyOpening($event)" (editPosition)="openScan($event)" (practice)="openPractice($event)" />
           } @loading (minimum 0ms) {
             <div class="skeleton" aria-hidden="true"><span style="height: 18rem"></span></div>
           }
@@ -152,9 +199,9 @@ type Tab = 'games' | 'training' | 'openings' | 'progress' | 'settings';
         }
       </div>
 
-      <div [hidden]="tab() !== 'training'" class="pane">
+      <div [hidden]="tab() !== 'training' || !!practice()" class="pane">
         @if (username()) {
-          @defer (when tab() === 'training'; prefetch on idle) { <app-training [username]="username()" [games]="games()" /> }
+          @defer (when tab() === 'training'; prefetch on idle) { <app-training [username]="username()" [games]="games()" (practice)="openPractice($event)" /> }
         } @else {
           <div class="empty">
             <h2>Travaille tes erreurs</h2>
@@ -220,6 +267,11 @@ type Tab = 'games' | 'training' | 'openings' | 'progress' | 'settings';
     .resume button { flex: 1 1 12rem; text-align: center; }
     .resume .cta { background: #fff; color: #2a1d7a; font-weight: 800; box-shadow: 0 4px 0 #c9beff; min-height: 3rem; }
     .resume .soft { background: rgba(14, 11, 32, .28); color: var(--on-pop); box-shadow: none; font-weight: 500; }
+    .scout { display: flex; align-items: center; gap: .9rem; text-align: left; padding: .8rem 1rem; border-radius: var(--radius); background: var(--panel); box-shadow: 0 4px 0 var(--depth); }
+    .scout svg { width: 2.2rem; height: 2.2rem; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; color: var(--accent-ink); }
+    .scout span { display: grid; gap: .1rem; min-width: 0; } .scout b { font-weight: 700; } .scout small { color: var(--muted); font-weight: 400; }
+    .resume-practice { display: grid; gap: .1rem; text-align: left; padding: .8rem 1rem; }
+    .resume-practice small { color: var(--muted); font-weight: 400; }
     .hero { background: var(--panel); border-radius: 24px; box-shadow: 0 5px 0 var(--depth);
             padding: 1.2rem; display: grid; gap: .7rem; }
     .hero h2 { margin: 0; font-size: 1.5rem; }
@@ -244,6 +296,7 @@ type Tab = 'games' | 'training' | 'openings' | 'progress' | 'settings';
     .tabs .short { display: none; }
     .tabs svg { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
     .tabs button.on { background: var(--panel-2); border-color: var(--pop); color: var(--chalk); font-weight: 700; }
+    .tabs[hidden] { display: none; }
     .pane { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
     .pane[hidden] { display: none; }
     .empty { background: var(--panel); border-radius: 24px; box-shadow: 0 5px 0 var(--depth); padding: 1.2rem; display: grid; gap: .7rem; max-width: 640px; }
@@ -256,7 +309,7 @@ type Tab = 'games' | 'training' | 'openings' | 'progress' | 'settings';
     .muted { color: var(--muted); } .error { color: var(--blunder); }
     .offline { color: var(--inaccuracy); font-size: .9rem; }
     .link { background: none; box-shadow: none; border: none; padding: 0 .2rem; min-height: 0; color: var(--accent-ink); text-decoration: underline; cursor: pointer; font: inherit; }
-    .h2h { margin: 0 0 .5rem; font-size: .85rem; color: var(--muted); } .h2h .w { color: var(--win-ink); } .h2h .l { color: var(--loss-ink); } .h2h small { margin-left: .3rem; }
+    .h2h { margin: 0 0 .5rem; font-size: .85rem; color: var(--muted); } .h2h .w { color: var(--win-ink); } .h2h .l { color: var(--loss-ink); } .h2h .link { margin-left: .3rem; padding-block: .3rem; }
     .badge-n { display: inline-block; margin-left: .1rem; min-width: 1.2rem; padding: 0 .3rem; border-radius: 999px; background: var(--accent); color: var(--on-accent);
                font-size: .72rem; line-height: 1.2rem; font-weight: 800; }
     .sync { margin: 0; font-size: .82rem; color: var(--muted); }
@@ -302,6 +355,7 @@ export class AppComponent {
   prefetch = inject(PrefetchService);
   private notify = inject(NotifyService);
   private engine = inject(EngineService);
+  private shareTarget = inject(ShareTargetService);
   /** Applique le thème d'échiquier mémorisé dès le lancement. */
   private boardTheme = inject(BoardThemeService);
   ui = inject(UiThemeService);
@@ -356,6 +410,16 @@ export class AppComponent {
         else if (o.tab) this.goTab(o.tab as Tab);
       });
     });
+    // Capture d'écran partagée depuis une autre appli : le scan s'ouvre directement dessus.
+    this.shareTarget.init();
+    effect(() => {
+      const image = this.shareTarget.image();
+      if (!image) return;
+      untracked(() => {
+        this.shareTarget.image.set(null);
+        this.openShared(image);
+      });
+    });
   }
 
   /** Dernière partie ouverte (pour la reprendre depuis la liste). */
@@ -408,15 +472,36 @@ export class AppComponent {
   // ---------- positions scannées ----------
   scanning = signal(false);
   scanInitial = signal<ScannedPosition | null>(null);
+  scanShared = signal<SharedImage | null>(null);
 
   /** Ouvre le scan (ou la correction d'une position). Le bouton « retour » revient à l'écran d'avant. */
   openScan(initial: ScannedPosition | null = null): void {
     this.prefetch.cancel();
     if (!this.selected()) this.listScroll = window.scrollY;
-    history.pushState({ scan: true }, '');
+    // Venant d'un autre onglet (image partagée), l'entrée de l'onglet devient celle du scan.
+    if (history.state?.tab) history.replaceState({ scan: true }, '');
+    else history.pushState({ scan: true }, '');
     this.scanInitial.set(initial);
+    this.scanShared.set(null);
     this.scanning.set(true);
     window.scrollTo({ top: 0 });
+  }
+
+  /** Image reçue d'une autre appli, quel que soit l'écran affiché ; un scan déjà ouvert repart sur elle. */
+  private openShared(image: SharedImage): void {
+    // Partie contre Stockfish ou saisie en cours : déjà enregistrée, elle laisse sa place au scan et se reprend depuis l'accueil.
+    if (this.practice()) {
+      this.practice.set(null);
+      this.savedPractice.set(loadPractice());
+    }
+    this.entry.set(null);
+    if (history.state?.practice || history.state?.entry) return this.leave(() => this.openShared(image));
+    if (this.scanning()) this.goTab('games');
+    else {
+      this.openScan();
+      this.setTab('games');
+    }
+    this.scanShared.set(image);
   }
 
   openPosition(p: ScannedPosition): void {
@@ -431,6 +516,125 @@ export class AppComponent {
     this.selected.set(positionGame(p.fen));
     window.scrollTo({ top: 0 });
   }
+
+  // ---------- parties jouées sur un vrai échiquier ----------
+  readonly otb = inject(OtbGamesService);
+  /** Saisie en cours (`game` null : nouvelle partie). */
+  entry = signal<{ game: OtbGame | null } | null>(null);
+
+  openEntry(game: OtbGame | null = null): void {
+    this.prefetch.cancel();
+    if (!this.selected()) this.listScroll = window.scrollY;
+    history.pushState({ entry: true }, '');
+    this.entry.set({ game });
+    window.scrollTo({ top: 0 });
+  }
+
+  /** Bilan d'une partie saisie, ouvert depuis la liste ou à la fin de la saisie. */
+  openOtb(o: OtbGame): void {
+    // Pseudo mémorisé si les parties en ligne ne sont pas (encore) chargées, pour que les statistiques aillent au bon joueur.
+    const game = otbToGame(o, this.username() || this.storage('get'));
+    this.otb.forgetOldStats(o.id, game.url);
+    this.reviewUser.set((o.color === 'w' ? game.white : game.black).username.toLowerCase());
+    if (!this.entry()) return this.show(game);
+    // Correction depuis un bilan : on y revient au lieu d'empiler un second écran.
+    if (this.selected()) {
+      this.skipPop = true;
+      history.back();
+    } else history.replaceState({ review: true }, '');
+    this.entry.set(null);
+    this.selected.set(game);
+    window.scrollTo({ top: 0 });
+  }
+
+  /** Quitte la saisie : retour au bilan d'où l'on venait, sinon à la liste. */
+  private closeEntry(): void {
+    this.entry.set(null);
+    if (!this.selected()) setTimeout(() => window.scrollTo({ top: this.listScroll }));
+  }
+
+  // ---------- préparation d'un adversaire ----------
+  scouting = signal(false);
+  scoutInitial = signal('');
+  private homeScroll = 0;
+
+  /** Ouvre la préparation, vide ou sur un adversaire précis (depuis le bilan d'une partie contre lui). */
+  openScout(name = ''): void {
+    this.prefetch.cancel();
+    this.homeScroll = this.selected() ? this.listScroll : window.scrollY;
+    // Depuis un bilan : la préparation prend sa place, « retour » ramène à la liste.
+    if (this.selected()) history.replaceState({ scout: true }, '');
+    else history.pushState({ scout: true }, '');
+    this.selected.set(null);
+    this.scoutInitial.set(name);
+    this.scouting.set(true);
+    window.scrollTo({ top: 0 });
+  }
+
+  /** Partie de l'adversaire étudié : vue de ton côté si tu y jouais, sinon du sien. */
+  openScouted(e: { game: ChessComGame; viewer: string }): void {
+    const me = this.username();
+    const mine = !!me && [e.game.white, e.game.black].some((p) => p.username.toLowerCase() === me);
+    this.reviewUser.set(mine ? me : e.viewer);
+    this.show(e.game);
+  }
+
+  private closeScout(): void {
+    this.scouting.set(false);
+    setTimeout(() => window.scrollTo({ top: this.homeScroll }));
+  }
+
+  /** Adversaire de la partie en ligne ouverte (pas pour un PGN importé, ni depuis la préparation elle-même). */
+  opponentToScout = computed(() => {
+    const g = this.selected();
+    if (!g || this.scouting() || this.reviewUser() !== this.username()) return '';
+    return this.games().some((x) => x.url === g.url) ? this.opponentOf(g) : '';
+  });
+
+  // ---------- partie contre Stockfish ----------
+  practice = signal<{ start: PracticeStart; save: PracticeSave | null } | null>(null);
+  /** Partie interrompue, proposée sur l'accueil. */
+  savedPractice = signal(loadPractice());
+  private practiceScroll = 0;
+
+  openPractice(start: PracticeStart, save: PracticeSave | null = null): void {
+    this.prefetch.cancel();
+    this.practiceScroll = window.scrollY;
+    history.pushState({ practice: true }, '');
+    this.practice.set({ start, save });
+    window.scrollTo({ top: 0 });
+  }
+
+  private closePractice(): void {
+    this.practice.set(null);
+    this.savedPractice.set(loadPractice());
+    setTimeout(() => window.scrollTo({ top: this.practiceScroll }));
+  }
+
+  /** Bilan de la partie jouée : on quitte d'abord les écrans empilés (partie, scan), puis on ouvre le bilan. */
+  reviewPractice(game: ChessComGame): void {
+    const show = () => {
+      if (this.scanning()) {
+        this.scanning.set(false);
+        this.leave(show);
+        return;
+      }
+      this.setTab('games');
+      this.reviewUser.set((this.username() || 'toi').toLowerCase());
+      this.show(game);
+    };
+    this.practice.set(null);
+    this.savedPractice.set(null);
+    this.leave(show);
+  }
+
+  /** Retire l'entrée d'historique courante, puis exécute la suite (sans l'effet habituel du bouton « retour »). */
+  private leave(then: () => void): void {
+    this.skipPop = true;
+    this.afterPop = then;
+    history.back();
+  }
+  private afterPop?: () => void;
 
   /** Parties voisines dans la liste chargée (pour passer de l'une à l'autre sans revenir à la liste). */
   neighbours = computed(() => {
@@ -456,7 +660,8 @@ export class AppComponent {
 
   show(game: ChessComGame): void {
     this.prefetch.cancel();
-    if (game.time_class !== POSITION) {
+    this.entry.set(null);
+    if (game.time_class !== POSITION && game.time_class !== OTB && game.time_class !== PRACTICE) {
       this.lastGame.set(game.url);
       try { localStorage.setItem('chess-review:last-game', game.url); } catch { /* ignoré */ }
     }
@@ -470,24 +675,33 @@ export class AppComponent {
   }
 
   back(): void {
-    if (history.state?.review || history.state?.scan) history.back();
+    if (['review', 'scan', 'entry', 'scout', 'practice'].some((k) => history.state?.[k])) history.back();
+    else if (this.practice()) this.closePractice();
+    else if (this.entry()) this.closeEntry();
     else if (this.scanning()) this.closeScan();
-    else this.closeReview();
+    else if (this.selected()) this.closeReview();
+    else this.closeScout();
   }
 
   @HostListener('window:popstate')
   onPopState(): void {
     if (this.skipPop) {
       this.skipPop = false;
+      const then = this.afterPop;
+      this.afterPop = undefined;
+      then?.();
       return;
     }
+    if (this.practice()) return this.closePractice();
     // Retour depuis un autre onglet : on revient aux parties (le bilan éventuellement ouvert reste affiché).
     if (this.tab() !== 'games' && !history.state?.tab) {
       this.setTab('games');
       return;
     }
-    if (this.scanning()) this.closeScan();
-    else this.closeReview();
+    if (this.entry()) this.closeEntry();
+    else if (this.scanning()) this.closeScan();
+    else if (this.selected()) this.closeReview();
+    else if (this.scouting()) this.closeScout();
   }
 
   /** Quitte le scan : retour au bilan d'où l'on venait, sinon à la liste. */
@@ -572,6 +786,7 @@ export class AppComponent {
     this.error.set('');
     this.offline.set(false);
     this.selected.set(null);
+    this.scouting.set(false);
     // Les parties enregistrées s'affichent tout de suite ; la liste est rafraîchie en arrière-plan.
     const cached = this.chesscom.cachedGames(name);
     if (cached.length) {
@@ -593,7 +808,7 @@ export class AppComponent {
       this.chesscom.saveGames(name, fresh);
       this.listVersion.update((v) => v + 1);
       // Dernières parties pré-analysées en arrière-plan : leur bilan s'ouvrira instantanément.
-      if (!this.selected()) this.prefetch.schedule(fresh, name, () => this.listVersion.update((v) => v + 1));
+      if (!this.selected() && !this.scanning()) this.prefetch.schedule(fresh, name, () => this.listVersion.update((v) => v + 1));
       if (!fresh.length) this.error.set('Aucune partie d’échecs standard trouvée sur les 2 derniers mois.');
     } catch (e) {
       if (token !== this.searchToken) return;
@@ -620,7 +835,7 @@ export class AppComponent {
 
   @HostListener('document:touchstart', ['$event'])
   onTouchStart(e: TouchEvent): void {
-    const ok = this.tab() === 'games' && !this.selected() && !this.scanning() && !!this.username() && !this.loading()
+    const ok = this.tab() === 'games' && !this.selected() && !this.scanning() && !this.scouting() && !this.entry() && !this.practice() && !!this.username() && !this.loading()
       && window.scrollY <= 0 && e.touches.length === 1;
     this.pullStart = ok ? e.touches[0].clientY : null;
   }

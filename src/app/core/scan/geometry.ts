@@ -12,6 +12,8 @@ export const HEAT = 80;
 export const SQ = 32;
 export const WARP_W = 10 * SQ;
 export const WARP_H = 11 * SQ;
+/** Cases plus grandes pour les vraies pièces. */
+export const FINE = 2 * SQ;
 
 /** Matrice 3×3 qui envoie les quatre points `from` sur `to`. */
 export function homography(from: Point[], to: Point[]): number[] {
@@ -160,13 +162,25 @@ export function cornersFromHeat(out: Float32Array): { quad: Quad; confidence: nu
     }
     const iou = inter / (area + total - inter || 1);
     const p = Math.min(c[i].p, c[j].p, c[k].p, c[l].p);
-    const s = iou * Math.pow(c[i].p * c[j].p * c[k].p * c[l].p, 0.125);
+    // Deux diagrammes l'un sous l'autre : leurs coins intermédiaires tombent sur les côtés du cadre qui engloberait les deux.
+    const straddles = c.filter((t, n) => n !== i && n !== j && n !== k && n !== l && t.p > p / 2 && onSide(q, t)).length > 1;
+    const s = iou * Math.pow(c[i].p * c[j].p * c[k].p * c[l].p, 0.125) * (straddles ? 0.3 : 1);
     if (s > score) {
       score = s;
       best = { quad: q.map((t) => ({ x: (t.x + 0.5) * (DETECT / S), y: (t.y + 0.5) * (DETECT / S) })) as Quad, confidence: iou * Math.sqrt(p) };
     }
   }
   return best;
+}
+
+/** Point posé sur un côté du quadrilatère, loin de ses coins (en cases de la carte). */
+function onSide(q: Quad, t: Point): boolean {
+  return q.some((a, i) => {
+    const b = q[(i + 1) % 4];
+    const dx = b.x - a.x, dy = b.y - a.y, d2 = dx * dx + dy * dy;
+    const u = ((t.x - a.x) * dx + (t.y - a.y) * dy) / d2;
+    return u > 0.2 && u < 0.8 && Math.abs((t.x - a.x) * dy - (t.y - a.y) * dx) / Math.sqrt(d2) < 1.5;
+  });
 }
 
 /** Point dans un quadrilatère convexe donné dans le sens horaire (à l'écran). */

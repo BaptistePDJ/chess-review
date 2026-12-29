@@ -10,7 +10,7 @@ cv2.setNumThreads(1)
 torch.set_num_threads(int(sys.argv[2]))
 torch.set_flush_denormal(True)
 np.random.seed(1)
-OUT = "corner2.pt" if len(sys.argv) > 3 else "corner.pt"
+OUT = ("corner3.pt" if sys.argv[3] == "perso" else "corner2.pt") if len(sys.argv) > 3 else "corner.pt"
 STEPS = int(sys.argv[1])
 BS = 24
 X, Y, K = load("Q")
@@ -18,6 +18,8 @@ fl = [(i, j) for i, x in enumerate(X) for j in range(len(x))]
 kind = np.concatenate(K)
 r3 = np.where(kind == 0)[0]
 r2 = np.where(kind == 1)[0]
+tr, te = real_split()
+print(len(r3), len(r2), len(tr), flush=True)
 gy, gx = np.mgrid[0:80, 0:80].astype(np.float32)
 
 
@@ -33,7 +35,10 @@ def target(q):
 
 def mk(rng):
     u = rng.random()
-    if u < 0.2:
+    if PE and u > 0.7:
+        i = rng.integers(len(PL))
+        im, q = PL[i], PQ[i]
+    elif u < 0.2:
         i = tr[rng.integers(len(tr))]
         im, q = RL[i], RQ[i]
     else:
@@ -58,11 +63,14 @@ from real_c import garde
 RC = np.load("real_c.npz")
 RL, RQ = RC["L"], RC["Q"]
 tr = np.array([i for i, n in enumerate(RC["N"]) if not garde(n)])
-FT = len(sys.argv) > 3  # reprise courte depuis corner.pt
+FT = len(sys.argv) > 3
+PE = FT and sys.argv[3] == "perso"
+PZ = np.load("perso.npz") if PE else None
+PL, PQ = (PZ["L"], PZ["Q"]) if PE else (None, None)
 m = CornerNet()
 torch.nn.init.constant_(m.out.bias, -3.0)
 if FT:
-    m.load_state_dict(torch.load("corner.pt"))
+    m.load_state_dict(torch.load("corner2.pt" if PE else "corner.pt"))
 m = m.to(memory_format=torch.channels_last)
 o = torch.optim.AdamW(m.parameters(), 1e-3, weight_decay=0.02, fused=True)
 sc = torch.optim.lr_scheduler.OneCycleLR(o, 5e-4 if FT else 1.5e-3, STEPS, pct_start=0.1)

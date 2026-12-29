@@ -78,3 +78,24 @@ class CornerNet(Base):
         for l, u, g in zip(s.l, s.u, (f[2], f[1], f[0])):
             y = u(torch.cat([F.interpolate(y, scale_factor=2.0, mode="nearest"), l(g)], 1))
         return s.out(y)
+
+
+class HdNet(Base):
+    """x : [n,3,64*(h+3),64*(l+2)] RVB 0..255, vrai échiquier redressé (cases de 64 px, marge 1 case, 2 en haut) -> [n,h,l,13]"""
+
+    def __init__(s, pre=True):
+        super().__init__((2, 3, 4), pre)
+        a, b, c = s.ch
+        s.p8 = cb(a, 48, 1)
+        s.q8 = cb(48, 128, 8, s=8, p=0)
+        s.p16 = cb(b, 96, 1)
+        s.q16 = cb(96, 224, 4, s=4, p=0)
+        s.q32 = cb(c, 224, 2, s=2, p=0)
+        s.mix = nn.Sequential(cb(576, 320, 1), cb(320, 320, 3, g=20), cb(320, 256, 1))
+        s.drop = nn.Dropout(0.2)
+        s.out = nn.Conv2d(256 + 576, 13, 1)
+
+    def forward(s, x):
+        a, b, c = s.feats(x)
+        y = torch.cat([s.q8(s.p8(a)), s.q16(s.p16(b)), s.q32(c)], 1)
+        return s.out(s.drop(torch.cat([s.mix(y), y], 1)))[:, :, 2:-1, 1:-1].permute(0, 2, 3, 1)
