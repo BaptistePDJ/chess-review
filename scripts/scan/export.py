@@ -70,3 +70,5 @@ if "b" in sys.argv[2]:
         D + "/pieces.onnx",
         CK + "board.pt",
     )
+if "h" in sys.argv[2]:
+    go(HdNet(False), torch.rand(1, 3, 704, 640) * 255, "board", ["pieces"], D + "/real.onnx", CK + "real.pt")

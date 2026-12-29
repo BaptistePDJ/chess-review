@@ -1,6 +1,6 @@
 # Entraînement des réseaux du scan
 
-Ces scripts fabriquent `src/assets/scan/corners.onnx` et `pieces.onnx`. L'appli n'en a pas besoin : ils servent à les refaire
+Ces scripts fabriquent `corners.onnx`, `pieces.onnx` et `real.onnx` dans `src/assets/scan/`. L'appli n'en a pas besoin : ils servent à les refaire
 ou à les améliorer. Compter une dizaine de Go de disque et environ 4 h sur 4 cœurs, sans carte graphique.
 
 ```sh
@@ -28,7 +28,12 @@ Puis, dans l'ordre :
    redressés et pièces), `DB`, `DG` (diagrammes de livre). Résultat : `corner3.pt`, `board3.pt`. Garder des positions entières pour le test,
    pas des photos isolées. Les réseaux livrés sont la moyenne des poids avant et après cette reprise (deux reprises pour les pièces) :
    elle garde presque tout le gain sur l'échiquier personnel sans perdre sur les écrans et les livres.
-6. `export.py ../../src/assets/scan cb` : export ONNX, poids en demi-précision.
+6. `train_h.py 2000 4 real.pt` : lecteur de vrais échiquiers à 64 px par case (`net.HdNet`). Il attend dans `hd/` des listes `pickle` de
+   `(échiquier redressé 640×704 en JPEG, grille 8×8, nom)`, où 255 marque une case à ignorer (main qui cache la pièce) : `r_*` (rendus),
+   puis `perso`, `sura`, `dop` (couples entraînement, test), `t_test_iid` et `t_test_unseen_pieces`. Les images `ext_…` de surawut sont
+   à écarter : vues partielles, proches des photos de test. La fenêtre de 6×6 cases tirée au hasard évite d'apprendre où les pièces
+   se trouvent d'habitude.
+7. `export.py ../../src/assets/scan cbh` : export ONNX, poids en demi-précision.
 
 `common.py` et `net.py` fixent la géométrie et l'entrée des réseaux : `src/app/core/scan/geometry.ts` doit rester d'accord avec eux.
 Une photo sur cinq (`real_c.garde`), trois jeux de dessins (`gen2d.HOLD`) et une image chess.com sur quatre ne servent jamais à l'entraînement.

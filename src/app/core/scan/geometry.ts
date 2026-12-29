@@ -12,6 +12,8 @@ export const HEAT = 80;
 export const SQ = 32;
 export const WARP_W = 10 * SQ;
 export const WARP_H = 11 * SQ;
+/** Cases plus grandes pour les vraies pièces. */
+export const FINE = 2 * SQ;
 
 /** Matrice 3×3 qui envoie les quatre points `from` sur `to`. */
 export function homography(from: Point[], to: Point[]): number[] {
