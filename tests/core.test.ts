@@ -13,11 +13,13 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { gameAccuracy, moveAccuracy } from '../src/app/core/accuracy';
 import { ratingFromAcpl } from '../src/app/core/elo';
-import { explainAttempt, faultKind } from '../src/app/core/explain';
-import { ChessComGame, PositionEval, outcomeFor } from '../src/app/core/models';
+import { explainAttempt, explainBest, faultKind } from '../src/app/core/explain';
+import { ChessComGame, PositionEval, TrainingProblem, outcomeFor } from '../src/app/core/models';
+import { explainPlayed, problemMoves, winDrop } from '../src/app/core/problem-moves';
 import { parsePgnText } from '../src/app/core/pgn-import';
 import { EngineService } from '../src/app/core/engine.service';
 import { ReviewService, isMiss, winPct } from '../src/app/core/review.service';
+import { isOutdated, pickProblems } from '../src/app/core/training.service';
 import { openingFromPgn, phaseOf } from '../src/app/core/stats.service';
 
 const ev = (cp: number, bestMove = '', secondCp: number | null = null): PositionEval => ({ cp, mate: null, bestMove, secondCp });
@@ -331,4 +333,51 @@ test('synchronisation : fusion sans perte entre deux appareils', () => {
   assert.equal(store.get('chess-review:board-theme'), 'green', 'réglage absent : repris');
   assert.equal(store.has('chess-review:evals:v3:16:u'), false);
   assert.equal(mergeInto(s, { 'chess-review:streak': JSON.stringify({ '2026-12-16': 1 }) }), 0, 'deuxième fusion : rien de neuf');
+});
+
+const problem = (over: Partial<TrainingProblem> = {}): TrainingProblem => ({
+  id: 'x#3', gameUrl: 'x', gameEndTime: 0, opponent: 'Rival', ply: 3, color: 'w',
+  fen: 'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2', lastMove: ['e7', 'e5'],
+  playedSan: 'Qg4', playedUci: 'd1g4', cls: 'blunder', bestUci: 'g1f3', bestSan: 'Nf3',
+  evalBefore: ev(30, 'g1f3'), evalAfterPlayed: ev(-800, 'd7d5'), ...over,
+});
+
+test("coups d'un exercice : meilleur en tête, puis triés, sans doublon", () => {
+  const search = { ...ev(30), lines: ['g1f3', 'b1c3', 'd1g4', 'f1c4'].map((u, i) => ({ cp: 30 - i * 10, mate: null, pv: [u] })) };
+  const attempts = [{ uci: 'd1g4', san: 'Qg4', cls: 'blunder' as const, eval: ev(-800), tags: ['attempt' as const] }];
+  const moves = problemMoves(problem(), search, attempts, reviews);
+  assert.deepEqual(moves.map((m) => m.san), ['Nf3', 'Nc3', 'Bc4', 'Qg4']);
+  assert.deepEqual(moves[3].tags, ['game', 'attempt']);
+  assert.equal(moves[3].cls, 'blunder');
+  assert.equal(moves.filter((m) => m.cls === 'best').length, 1);
+});
+
+test("coups d'un exercice : tri du point de vue des Noirs", () => {
+  const p = problem({
+    color: 'b', fen: 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1', bestUci: 'e7e5', bestSan: 'e5',
+    playedUci: 'g7g5', playedSan: 'g5', evalBefore: ev(20, 'e7e5'), evalAfterPlayed: ev(300),
+  });
+  const search = { ...ev(20), lines: [{ cp: 60, mate: null, pv: ['a7a6'] }, { cp: 25, mate: null, pv: ['c7c5'] }] };
+  assert.deepEqual(problemMoves(p, search, [], reviews).map((m) => m.san), ['e5', 'c5', 'a6', 'g5']);
+  assert.ok(winDrop(p).drop > 20);
+});
+
+test("explication du coup de la partie : l'occasion laissée pour un coup manqué", () => {
+  assert.match(explainPlayed(problem({ cls: 'miss' }))[0], /venait de se tromper/);
+  assert.match(explainPlayed(problem({ cls: 'miss', evalBefore: { ...ev(10000, 'g1f3'), mate: 2 } }))[0], /mat en 2/);
+  assert.match(explainPlayed(problem())[0], /chances de gain/);
+});
+
+test("exercices : 4 fautes au plus par partie, du type choisi", () => {
+  const list = (['blunder', 'blunder', 'blunder', 'blunder', 'miss', 'mistake'] as const).map((cls, i) => problem({ id: `${i}`, cls, typed: true }));
+  assert.equal(pickProblems(list, 'all').length, 4);
+  assert.deepEqual(pickProblems(list, 'miss').map((p) => p.id), ['4']);
+  assert.equal(isOutdated(list), false);
+  assert.equal(isOutdated([problem()]), true);
+  assert.equal(isOutdated([]), false);
+});
+
+test('explications : tutoiement', () => {
+  const texts = [...explainPlayed(problem()), ...explainBest({ fen: problem().fen, color: 'w', bestUci: 'g1f3', evalBefore: ev(30) })];
+  assert.ok(!texts.some((t) => /\b(vous|votre|vos)\b/i.test(t)));
 });

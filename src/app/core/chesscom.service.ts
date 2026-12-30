@@ -117,20 +117,20 @@ export class ChessComService {
     return p;
   }
 
-  /** Les `count` dernières défaites (parties d'échecs standard), en remontant les archives mois par mois. */
-  async recentLosses(username: string, count: number, maxMonths = 6): Promise<ChessComGame[]> {
+  /** Les `count` dernières parties (échecs standard, quel que soit le résultat), en remontant les archives mois par mois. */
+  async lastGames(username: string, count: number, maxMonths = 6): Promise<ChessComGame[]> {
     const archives = await this.archives(username);
-    const losses: ChessComGame[] = [];
+    const recent: ChessComGame[] = [];
     for (const url of archives.slice(-maxMonths).reverse()) {
       const games = await this.page(url);
-      losses.push(
+      recent.push(
         ...games
-          .filter((g) => !!g.pgn && g.rules === 'chess' && outcomeFor(g, username) === 'loss')
+          .filter((g) => !!g.pgn && g.rules === 'chess')
           .sort((a, b) => b.end_time - a.end_time),
       );
-      if (losses.length >= count) break;
+      if (recent.length >= count) break;
     }
-    return losses.slice(0, count);
+    return recent.slice(0, count);
   }
 }
 

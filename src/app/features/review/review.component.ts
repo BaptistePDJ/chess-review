@@ -95,8 +95,8 @@ function formatEval(e: PositionEval | null | undefined): string {
               ➚ Meilleur
             </button>
             <button (click)="flipped.set(!flipped())">⇅ Retourner</button>
-            <button (click)="jumpMistake(-1)" [disabled]="!keyPlies().length" title="Votre erreur précédente">◀ Erreur</button>
-            <button (click)="jumpMistake(1)" [disabled]="!keyPlies().length" title="Votre erreur suivante">Erreur ▶</button>
+            <button (click)="jumpMistake(-1)" [disabled]="!keyPlies().length" title="Ton erreur précédente">◀ Erreur</button>
+            <button (click)="jumpMistake(1)" [disabled]="!keyPlies().length" title="Ton erreur suivante">Erreur ▶</button>
           </div>
           @if (!explore()) {
             <p class="hint">Joue un coup sur l'échiquier pour explorer une variante
@@ -717,7 +717,7 @@ export class ReviewComponent implements OnDestroy {
     const before = r.evals[i];
     const after = r.evals[i + 1];
     try {
-      // Les explications détaillées parlent au joueur (« vous ») : réservées à ses propres coups.
+      // Les explications détaillées parlent au joueur (« tu ») : réservées à ses propres coups.
       const mine = m.color === this.userColor();
       if (this.badClasses.includes(m.cls)) {
         const lines = explainAttempt({ fen: m.fenBefore, color: m.color, attemptUci: m.uci, evalBefore: before, evalAfter: after });
@@ -726,8 +726,8 @@ export class ReviewComponent implements OnDestroy {
         if (mine && m.cls === 'miss') {
           const given = i > 0 && isFault(r.moves[i - 1].cls);
           out.unshift(given
-            ? `L'adversaire venait de se tromper avec ${r.moves[i - 1].san} : l'occasion est passée, mais votre position reste jouable.`
-            : "L'occasion est passée, mais votre position reste jouable.");
+            ? `L'adversaire venait de se tromper avec ${r.moves[i - 1].san} : l'occasion est passée, mais ta position reste jouable.`
+            : "L'occasion est passée, mais ta position reste jouable.");
         }
         return out.filter((l) => !!l && !l.startsWith("C'est le coup qui conserve"));
       }
@@ -1026,7 +1026,7 @@ export class ReviewComponent implements OnDestroy {
       return [{
         id: `${g.url}#${i + 1}`, gameUrl: g.url, gameEndTime: g.end_time, opponent, ply: i + 1, color: me,
         fen: m.fenBefore, lastMove: prev ? [prev.from, prev.to] as [string, string] : null,
-        playedSan: m.san, playedUci: m.uci, cls: m.cls, bestUci: m.bestUci, bestSan: m.bestSan,
+        playedSan: m.san, playedUci: m.uci, cls: m.cls, typed: true, bestUci: m.bestUci, bestSan: m.bestSan,
         evalBefore: r.evals[i], evalAfterPlayed: r.evals[i + 1],
       }];
     });

@@ -117,7 +117,7 @@ export function outcomeFor(game: ChessComGame, username: string): 'win' | 'draw'
   return me.result === 'win' ? 'win' : DRAW_RESULTS.includes(me.result) ? 'draw' : 'loss';
 }
 
-/** Un coup fautif d'une partie perdue, transformé en problème à résoudre. */
+/** Un coup fautif d'une partie, transformé en problème à résoudre. */
 export interface TrainingProblem {
   id: string;
   /** Révision espacée (problèmes ratés) : boîte de Leitner et prochaine date de révision (ms). */
@@ -133,6 +133,7 @@ export interface TrainingProblem {
   playedSan: string;
   playedUci: string;
   cls: MoveClass; // classe du coup joué en partie
+  typed?: boolean; // classe établie depuis que le type « coup manqué » existe (absent : analyse plus ancienne)
   bestUci: string;
   bestSan: string;
   evalBefore: PositionEval; // analyse profonde de la position
