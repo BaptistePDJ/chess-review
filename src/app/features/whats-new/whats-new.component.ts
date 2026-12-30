@@ -1,7 +1,7 @@
 import { Component, signal } from '@angular/core';
 
 const KEY = 'chess-review:seen-news';
-const VERSION = '2026-12-28';
+const VERSION = '2026-12-30';
 
 /** Carte « Nouveautés » affichée une fois après la mise à jour, pour faire découvrir les nouvelles fonctions. */
 @Component({
@@ -15,6 +15,7 @@ const VERSION = '2026-12-28';
           <button class="x" (click)="dismiss()" aria-label="Fermer les nouveautés">✕</button>
         </header>
         <ul>
+          <li><b>Nouveau</b> : <b>exercices plus détaillés</b>, tirés aussi de tes victoires et de tes nulles : ton coup en partie, pourquoi c'était une faute, les autres coups, et le choix du type (gaffes, erreurs, coups manqués)</li>
           <li><b>Nouveau</b> : <b>saisis une partie</b> jouée sur un vrai échiquier, coup par coup, pour l'analyser comme une partie en ligne</li>
           <li><b>Nouveau</b> : <b>prépare un adversaire</b> : entre son pseudo pour voir ses ouvertures, ses points faibles et quoi jouer contre lui</li>
           <li><b>Nouveau</b> : <b>joue contre Stockfish</b>, au niveau de ton choix, depuis une position scannée ou une de tes erreurs</li>

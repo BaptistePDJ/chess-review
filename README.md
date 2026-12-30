@@ -58,12 +58,13 @@ src/app/features/
 
 - Pastille sur la case d'arrivée du dernier coup (★ meilleur, !! brillant, ! grand coup, ?! imprécision, ✕ coup manqué, ? erreur, ?? gaffe)
 - Elo estimé par joueur : `2500 − 1040 · ln(ACPL / 20)` (ACPL = perte moyenne en centipions par coup, bornée à ±1000, hors 5 premiers coups de chaque camp), borné entre 300 et 3000, puis tiré vers le classement réel quand la partie est courte (poids de l'estimation ≤ 70 %). Les points d'ancrage (≈ 85 d'ACPL vers 1000 Elo, 55 vers 1500, 33 vers 2000, 20 vers 2500) sont des ordres de grandeur à ajuster dans `review.service.ts`
-- Retourner l'échiquier ; sauter à votre erreur précédente / suivante
+- Retourner l'échiquier ; sauter à ton erreur précédente / suivante
 
 ## Entraînement (onglet « Entraînement »)
 
-1. Récupère les 10 / 15 / 20 dernières défaites du joueur (archives chess.com, jusqu'à 6 mois en arrière).
-2. Balayage rapide de chaque partie (MultiPV 1 ; profondeur 8 / 10 / 10 selon le réglage Rapide / Équilibrée / Précise), repère les erreurs et gaffes du joueur (hors positions déjà perdues), garde les 4 pires par partie.
+1. Récupère les 10 / 15 / 20 dernières parties du joueur, quel que soit le résultat (archives chess.com, jusqu'à 6 mois en arrière).
+2. Balayage rapide de chaque partie (MultiPV 1 ; profondeur 8 / 10 / 10 selon le réglage Rapide / Équilibrée / Précise), repère les erreurs et gaffes du joueur (hors positions déjà perdues), garde les 8 pires par partie et en propose 4 au plus.
+   Le type à travailler se choisit (toutes, gaffes, erreurs, coups manqués) ; il vaut aussi pour les ratés à revoir et les fautes typiques.
 3. Vérification en profondeur (10 / 12 / 14 selon le réglage, « Rapide » par défaut) : meilleur coup fiable + confirmation de la faute.
 4. Problèmes mélangés : on joue sur l'échiquier ; le coup est comparé au meilleur coup, sinon évalué par le moteur
    (coup alternatif aussi bon accepté). En cas d'échec : explication (évaluation avant/après, réfutation de l'adversaire,

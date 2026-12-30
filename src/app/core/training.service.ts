@@ -12,6 +12,23 @@ export interface ScanProgress {
   total: number;
 }
 
+/** Type de faute à travailler. */
+export type ProblemType = 'all' | 'blunder' | 'mistake' | 'miss';
+export const PROBLEM_TYPES: { id: ProblemType; label: string }[] = [
+  { id: 'all', label: 'Toutes mes fautes' },
+  { id: 'blunder', label: 'Gaffes' },
+  { id: 'mistake', label: 'Erreurs' },
+  { id: 'miss', label: 'Coups manqués' },
+];
+export const matchesType = (p: Pick<TrainingProblem, 'cls'>, type: ProblemType): boolean => type === 'all' || p.cls === type;
+
+/** Fautes proposées pour une partie : les plus coûteuses du type demandé (la liste est déjà triée). */
+export const pickProblems = (list: TrainingProblem[], type: ProblemType, max = 4): TrainingProblem[] =>
+  list.filter((p) => matchesType(p, type)).slice(0, max);
+
+/** Analyse d'avant le type « coup manqué » : à refaire, sinon ces coups resteraient classés erreurs ou gaffes. */
+export const isOutdated = (list: TrainingProblem[]): boolean => list.some((p) => !p.typed);
+
 const CACHE_VERSION = 'v3';
 
 /** Profondeur du balayage de toutes les positions, puis de la vérification des coups suspects. */
@@ -28,30 +45,32 @@ export const TRAINING_PRESETS: TrainingPreset[] = [
   { id: 'precise', label: 'Précise (14)', scan: 10, deep: 14 },
 ];
 
-/** Repère les erreurs et gaffes des dernières défaites d'un joueur et les transforme en problèmes. */
+/** Repère les erreurs et gaffes des dernières parties d'un joueur et les transforme en problèmes. */
 @Injectable({ providedIn: 'root' })
 export class TrainingService {
   private chesscom = inject(ChessComService);
   private reviews = inject(ReviewService);
 
-  private readonly maxPerGame = 4;
+  /** Fautes gardées par partie : plus que les 4 proposées, pour qu'il en reste une fois un type choisi. */
+  private readonly maxPerGame = 8;
 
   async scan(
     username: string,
     count: number,
     preset: TrainingPreset,
+    type: ProblemType,
     onProgress: (p: ScanProgress) => void,
     onProblems: (problems: TrainingProblem[]) => void,
     signal: AbortSignal,
   ): Promise<void> {
-    const games = await this.chesscom.recentLosses(username, count);
+    const games = await this.chesscom.lastGames(username, count);
     const cache = this.loadCache(username, preset);
 
     for (let g = 0; g < games.length; g++) {
       if (signal.aborted) throw new DOMException('Analyse annulée', 'AbortError');
       const game = games[g];
       let problems = cache[game.url];
-      if (!problems) {
+      if (!problems || isOutdated(problems)) {
         problems = await this.analyzeGame(game, username, preset, (done, total) =>
           onProgress({ game: g + 1, games: games.length, done, total }), signal);
         cache[game.url] = problems;
@@ -59,7 +78,7 @@ export class TrainingService {
       } else {
         onProgress({ game: g + 1, games: games.length, done: 1, total: 1 });
       }
-      onProblems(problems);
+      onProblems(pickProblems(problems, type));
     }
   }
 
@@ -122,6 +141,7 @@ export class TrainingService {
           playedSan: c.m.san,
           playedUci: c.uci,
           cls: verdict.cls,
+          typed: true,
           bestUci: before.bestMove,
           bestSan: this.reviews.sanOf(c.m.before, before.bestMove),
           evalBefore: before,
@@ -136,7 +156,7 @@ export class TrainingService {
    * Fautes typiques du joueur : toutes ses erreurs et gaffes déjà repérées (analyses en cache, tous niveaux, et ratés
    * ajoutés depuis les bilans), classées par type.
    */
-  faultProfile(username: string): { kind: FaultKind; label: string; n: number; pct: number; problems: TrainingProblem[] }[] {
+  faultProfile(username: string, type: ProblemType = 'all'): { kind: FaultKind; label: string; n: number; pct: number; problems: TrainingProblem[] }[] {
     const seen = new Map<string, TrainingProblem>();
     for (const preset of TRAINING_PRESETS) {
       for (const list of Object.values(this.loadCache(username, preset))) for (const p of list) seen.set(p.id, p);
@@ -149,11 +169,12 @@ export class TrainingService {
       /* liste illisible : ignorée */
     }
     const groups = new Map<FaultKind, TrainingProblem[]>();
-    for (const p of seen.values()) {
+    const chosen = [...seen.values()].filter((p) => matchesType(p, type));
+    for (const p of chosen) {
       const k = faultKind(p);
       groups.set(k, [...(groups.get(k) ?? []), p]);
     }
-    const total = seen.size;
+    const total = chosen.length;
     return [...groups.entries()]
       .map(([kind, problems]) => ({ kind, label: FAULT_LABELS[kind], n: problems.length, pct: Math.round((problems.length / total) * 100), problems }))
       .sort((a, b) => b.n - a.n);

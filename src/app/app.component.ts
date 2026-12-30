@@ -205,7 +205,7 @@ type Tab = 'games' | 'training' | 'openings' | 'progress' | 'settings';
         } @else {
           <div class="empty">
             <h2>Travaille tes erreurs</h2>
-            <p class="muted">Entre ton pseudo {{ site() }} pour retrouver les erreurs de tes dernières défaites.</p>
+            <p class="muted">Entre ton pseudo {{ site() }} pour retrouver les erreurs de tes dernières parties.</p>
             <div class="search">
               <input #t [placeholder]="'Pseudo ' + site()" (keydown.enter)="search(t.value)" [attr.aria-label]="'Pseudo ' + site()" />
               <button class="primary" (click)="search(t.value)" [disabled]="loading()">Valider</button>

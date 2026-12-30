@@ -108,7 +108,7 @@ export function explainBest(p: BestCtx): string[] {
     if (d.captured) reasons.push(`capture ${A_PIECE[d.captured]}`);
     if (d.check) reasons.push('donne échec');
     if (d.promo) reasons.push('promeut un pion');
-    if (d.castle) reasons.push('met votre roi en sécurité');
+    if (d.castle) reasons.push('met ton roi en sécurité');
     const before = strongestThreat(p.fen, p.color);
     if (before && before.net >= 2) {
       const after = strongestThreat(d.after, p.color);
@@ -117,7 +117,7 @@ export function explainBest(p: BestCtx): string[] {
     if (reasons.length) lines.push(`Ce coup ${joinFr(reasons)}.`);
 
     const gain = materialRange(p.fen, p.evalBefore.pv, p.color)[0];
-    if (gain >= 2) lines.push(`Dans la suite principale du moteur, vous gagnez environ ${gain} points de matériel.`);
+    if (gain >= 2) lines.push(`Dans la suite principale du moteur, tu gagnes environ ${gain} points de matériel.`);
   }
 
   if (p.evalBefore.secondCp != null) {
@@ -127,7 +127,7 @@ export function explainBest(p: BestCtx): string[] {
     }
   }
   if (lines.length === 1) {
-    lines.push(`C'est le coup qui conserve le mieux votre position (évaluation : ${evalText(p.evalBefore, p.color)}).`);
+    lines.push(`C'est le coup qui conserve le mieux ta position (évaluation : ${evalText(p.evalBefore, p.color)}).`);
   }
   return lines;
 }
@@ -147,7 +147,7 @@ export function explainAttempt(p: AttemptCtx): string[] {
       if (mate !== null && mate < 0) {
         lines.push(`Il permet à l'adversaire de jouer ${r.san}, avec un mat en ${-mate}.`);
       } else if (r.captured) {
-        const taken = r.to === d.to ? ' : la pièce que vous venez de jouer est prise' : '';
+        const taken = r.to === d.to ? ' : la pièce que tu viens de jouer est prise' : '';
         lines.push(`Il permet à l'adversaire de jouer ${r.san} et de prendre ${A_PIECE[r.captured]}${taken}.`);
       } else if (r.check) {
         lines.push(`L'adversaire peut répondre ${r.san} avec échec, et prend l'initiative.`);
@@ -172,7 +172,7 @@ export function explainAttempt(p: AttemptCtx): string[] {
   }
 
   const loss = materialRange(d.after, p.evalAfter.pv, p.color)[1];
-  if (loss <= -2) lines.push(`Dans la suite principale du moteur, vous perdez environ ${-loss} points de matériel.`);
+  if (loss <= -2) lines.push(`Dans la suite principale du moteur, tu perds environ ${-loss} points de matériel.`);
   return lines;
 }
 

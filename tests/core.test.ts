@@ -13,12 +13,13 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { gameAccuracy, moveAccuracy } from '../src/app/core/accuracy';
 import { ratingFromAcpl } from '../src/app/core/elo';
-import { explainAttempt, faultKind } from '../src/app/core/explain';
+import { explainAttempt, explainBest, faultKind } from '../src/app/core/explain';
 import { ChessComGame, PositionEval, TrainingProblem, outcomeFor } from '../src/app/core/models';
 import { explainPlayed, problemMoves, winDrop } from '../src/app/core/problem-moves';
 import { parsePgnText } from '../src/app/core/pgn-import';
 import { EngineService } from '../src/app/core/engine.service';
 import { ReviewService, isMiss, winPct } from '../src/app/core/review.service';
+import { isOutdated, pickProblems } from '../src/app/core/training.service';
 import { openingFromPgn, phaseOf } from '../src/app/core/stats.service';
 
 const ev = (cp: number, bestMove = '', secondCp: number | null = null): PositionEval => ({ cp, mate: null, bestMove, secondCp });
@@ -365,4 +366,18 @@ test("explication du coup de la partie : l'occasion laissÃ©e pour un coup manquÃ
   assert.match(explainPlayed(problem({ cls: 'miss' }))[0], /venait de se tromper/);
   assert.match(explainPlayed(problem({ cls: 'miss', evalBefore: { ...ev(10000, 'g1f3'), mate: 2 } }))[0], /mat en 2/);
   assert.match(explainPlayed(problem())[0], /chances de gain/);
+});
+
+test("exercices : 4 fautes au plus par partie, du type choisi", () => {
+  const list = (['blunder', 'blunder', 'blunder', 'blunder', 'miss', 'mistake'] as const).map((cls, i) => problem({ id: `${i}`, cls, typed: true }));
+  assert.equal(pickProblems(list, 'all').length, 4);
+  assert.deepEqual(pickProblems(list, 'miss').map((p) => p.id), ['4']);
+  assert.equal(isOutdated(list), false);
+  assert.equal(isOutdated([problem()]), true);
+  assert.equal(isOutdated([]), false);
+});
+
+test('explications : tutoiement', () => {
+  const texts = [...explainPlayed(problem()), ...explainBest({ fen: problem().fen, color: 'w', bestUci: 'g1f3', evalBefore: ev(30) })];
+  assert.ok(!texts.some((t) => /\b(vous|votre|vos)\b/i.test(t)));
 });
